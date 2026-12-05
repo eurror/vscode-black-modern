@@ -1,0 +1,28 @@
+<idea-plugin>
+    <id>vscode_black_modern</id>
+    <version>1.0.0</version>
+    <name>VSCode Black Modern</name>
+    <category>Theme</category>
+
+    <vendor url="https://github.com/eurror">Evr Olzhobai</vendor>
+
+    <idea-version since-build="253"/>
+
+    <description><![CDATA[
+        VSCode Dark Modern with a pure black (#000000) editor and interface.<br>
+        Built on top of the <a href="https://plugins.jetbrains.com/plugin/19177-vscode-theme">VSCode Theme</a> plugin.
+        ]]></description>
+
+    <change-notes><![CDATA[
+        Initial release of the theme.
+    ]]></change-notes>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.github.dinbtechit.vscodetheme</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <themeProvider
+                id="4d12058b-e150-433e-bb89-26f833280d30"
+                path="/theme/vscode_black_modern.theme.json"/>
+    </extensions>
+</idea-plugin>

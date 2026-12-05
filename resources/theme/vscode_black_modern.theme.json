@@ -1,0 +1,105 @@
+{
+  "name": "VSCode Black Modern",
+  "author": "YourCompany",
+  "dark": true,
+  "parentTheme": "dinbtechit-2179230b863b9b1d9f1eeb27ca4a3a70",
+  "editorScheme": "/theme/vscode_black.xml",
+  "colors": {
+    "black": "#000000"
+  },
+  "ui": {
+    "*": {
+      "background": "black",
+      "disabledBackground": "black",
+      "inactiveBackground": "black"
+    },
+
+    "ComboBox": {
+      "background": "black",
+      "nonEditableBackground": "black",
+      "ArrowButton": {
+        "background": "black",
+        "nonEditableBackground": "black"
+      }
+    },
+
+    "Debugger.EvaluateExpression.background": "black",
+
+    "DefaultTabs.background": "black",
+
+    "Editor": {
+      "background": "black",
+      "SearchField.background": "black",
+      "ToolTip.background": "black"
+    },
+
+    "EditorTabs": {
+      "background": "black",
+      "underlinedTabBackground": "black"
+    },
+
+    "List.background": "black",
+
+    "MainMenu.background": "black",
+
+    "MainToolbar": {
+      "background": "black",
+      "Icon.background": "black"
+    },
+
+    "MainWindow.Tab.background": "black",
+
+    "MemoryIndicator.allocatedBackground": "black",
+
+    "Menu.background": "black",
+    "MenuBar.background": "black",
+
+    "Notification.background": "black",
+
+    "Panel.background": "black",
+
+    "ParameterInfo.background": "black",
+
+    "Popup": {
+      "background": "black",
+      "Header.activeBackground": "black",
+      "Header.inactiveBackground": "black"
+    },
+    "PopupMenu.background": "black",
+
+    "SearchEverywhere": {
+      "Header.background": "black",
+      "SearchField.background": "black"
+    },
+
+    "SpeedSearch.background": "black",
+
+    "StatusBar.background": "black",
+
+    "Table.background": "black",
+
+    "TextArea.background": "black",
+    "TextField.background": "black",
+
+    "TitlePane.background": "black",
+
+    "ToolTip.background": "black",
+
+    "ToolWindow": {
+      "background": "black",
+      "Header.background": "black",
+      "Header.inactiveBackground": "black",
+      "Stripe.background": "black"
+    },
+
+    "Tree.background": "black",
+
+    "WelcomeScreen": {
+      "background": "black",
+      "Details.background": "black",
+      "SidePanel.background": "black",
+      "Projects.background": "black",
+      "Projects.actions.background": "black"
+    }
+  }
+}
