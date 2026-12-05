@@ -1,5 +1,5 @@
 <idea-plugin>
-    <id>vscode_black_modern</id>
+    <id>io.github.eurror.vscodeblackmodern</id>
     <version>1.0.0</version>
     <name>VSCode Black Modern</name>
     <category>Theme</category>
