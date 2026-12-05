@@ -10,7 +10,8 @@
 
     <description><![CDATA[
         VSCode Dark Modern with a pure black (#000000) editor and interface.<br>
-        Built on top of the <a href="https://plugins.jetbrains.com/plugin/19177-vscode-theme">VSCode Theme</a> plugin.
+        Built on top of the <a href="https://plugins.jetbrains.com/plugin/19177-vscode-theme">VSCode Theme</a> plugin.<br>
+        The editor color scheme is derived from VSCode Theme by Dinesh Srinivasan, licensed under the BSD 2-Clause License.
         ]]></description>
 
     <change-notes><![CDATA[
