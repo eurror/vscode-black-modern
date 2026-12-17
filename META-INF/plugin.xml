@@ -1,6 +1,6 @@
 <idea-plugin>
   <id>io.github.eurror.vscodeblackmodern</id>
-  <version>1.0.2</version>
+  <version>1.0.3</version>
   <name>VSCode Black Modern</name>
   <category>Theme</category>
 
@@ -20,5 +20,8 @@
     <themeProvider
         id="4d12058b-e150-433e-bb89-26f833280d30"
         path="/theme/vscode_black_modern.theme.json"/>
+    <themeProvider
+        id="f2d2d31d-9b11-4a7f-a3ec-86be5d5db2a2"
+        path="/theme/vscode_black_modern_islands.theme.json"/>
   </extensions>
 </idea-plugin>
