@@ -9,19 +9,25 @@
   <idea-version since-build="253"/>
 
   <description>
-    VSCode Dark Modern with a pure black editor and interface theme licensed under the BSD 2-Clause License.
+    VSCode Dark Modern themes with black and pastel color palettes, licensed under the BSD 2-Clause License.
   </description>
 
-  <change-notes>Added different flavors of black</change-notes>
+  <change-notes>Added a pastel lavender theme</change-notes>
 
   <depends>com.intellij.modules.platform</depends>
 
   <extensions defaultExtensionNs="com.intellij">
     <themeProvider
         id="4d12058b-e150-433e-bb89-26f833280d30"
-        path="/theme/vscode_black_modern.theme.json"/>
+        path="/theme/vscode_black.theme.json"/>
     <themeProvider
         id="f2d2d31d-9b11-4a7f-a3ec-86be5d5db2a2"
-        path="/theme/vscode_black_modern_islands.theme.json"/>
+        path="/theme/vscode_black_islands.theme.json"/>
+    <themeProvider
+        id="cb878364-779c-43e8-bfa4-f2a3b49cbf0e"
+        path="/theme/vscode_pastel.theme.json"/>
+    <themeProvider
+        id="53182d4b-f3f7-4b14-9aab-ed88c0a06f71"
+        path="/theme/vscode_pastel_islands.theme.json"/>
   </extensions>
 </idea-plugin>
