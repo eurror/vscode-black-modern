@@ -2,7 +2,7 @@
   "name": "VSCode Pastel Modern",
   "author": "Evr Olzhobai",
   "dark": true,
-  "editorScheme": "/theme/vscode_pastel.xml",
+  "editorScheme": "/theme/pastel/vscode_pastel.xml",
   "colors": {
     "background": "#292632",
     "foreground": "#E8E1ED",

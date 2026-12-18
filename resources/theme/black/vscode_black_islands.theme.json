@@ -3,7 +3,7 @@
   "author": "Evr Olzhobai",
   "dark": true,
   "parentTheme": "Islands Dark",
-  "editorScheme": "/theme/vscode_black.xml",
+  "editorScheme": "/theme/black/vscode_black.xml",
   "colors": {
     "background": "#000000",
     "foreground": "#DFDFE0",

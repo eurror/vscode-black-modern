@@ -2,7 +2,7 @@
   "name": "VSCode Cyberpunk",
   "author": "Evr Olzhobai",
   "dark": true,
-  "editorScheme": "/theme/vscode_cyberpunk.xml",
+  "editorScheme": "/theme/cyberpunk/vscode_cyberpunk.xml",
   "colors": {
     "background": "#151027",
     "editorBackground": "#0C0A1B",

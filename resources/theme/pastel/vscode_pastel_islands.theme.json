@@ -2,7 +2,7 @@
   "name": "VSCode Pastel Modern (Islands)",
   "author": "Evr Olzhobai",
   "dark": true,
-  "editorScheme": "/theme/vscode_pastel.xml",
+  "editorScheme": "/theme/pastel/vscode_pastel.xml",
   "parentTheme": "Islands Dark",
   "colors": {
     "background": "#292632",
