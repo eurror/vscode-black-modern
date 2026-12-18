@@ -1,12 +1,9 @@
 <idea-plugin>
   <id>io.github.eurror.vscodeblackmodern</id>
-  <version>1.0.4</version>
   <name>VSCode Black Modern</name>
   <category>Theme</category>
 
   <vendor url="https://github.com/eurror">Evr Olzhobai</vendor>
-
-  <idea-version since-build="253"/>
 
   <description>
     VSCode Dark Modern themes with black, pastel, noir, and cyberpunk palettes (with Islands as well), licensed under the BSD 2-Clause License.
@@ -46,5 +43,18 @@
         id="e06e83ca-9f5a-4e22-ba12-dda86b4696a5"
         path="/theme/cyberpunk/vscode_cyberpunk_islands.theme.json"/>
 
+    <applicationConfigurable
+        parentId="appearance"
+        id="io.github.eurror.vscodeblackmodern.effects"
+        instance="io.github.eurror.vscodeblackmodern.effects.EffectsConfigurable"
+        displayName="VSCode Cyberpunk Effects"/>
+    <editorFactoryListener implementation="io.github.eurror.vscodeblackmodern.effects.EditorEffectsListener"/>
+
   </extensions>
+
+  <applicationListeners>
+    <listener
+        class="io.github.eurror.vscodeblackmodern.effects.EffectsPluginListener"
+        topic="com.intellij.ide.plugins.DynamicPluginListener"/>
+  </applicationListeners>
 </idea-plugin>
