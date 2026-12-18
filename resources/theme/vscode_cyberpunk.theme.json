@@ -1,0 +1,244 @@
+{
+  "name": "VSCode Cyberpunk",
+  "author": "Evr Olzhobai",
+  "dark": true,
+  "parentTheme": "Islands Dark",
+  "editorScheme": "/theme/vscode_cyberpunk.xml",
+  "colors": {
+    "background": "#151027",
+    "editorBackground": "#0C0A1B",
+    "foreground": "#EDE8F7",
+    "foregroundInfo": "#BAB0D0",
+    "foregroundDisabled": "#807693",
+    "foregroundAccelerator": "#DDD1F0",
+    "foregroundWhite": "#FFF8FF",
+    "foregroundButton": "#FFFFFF",
+    "foregroundSearch": "#FFFFFF",
+    "selection": "#4A315C",
+    "selectionInactive": "#30263F",
+    "itemModified": "#66DDEA",
+    "border": "#38234F",
+    "borderContrast": "#654978",
+    "borderButton": "#62447A",
+    "borderButtonActive": "#E976DA",
+    "borderTabs": "#482D5F",
+    "borderTransparent": "#EBD8FF12",
+    "separator": "#5D4970",
+    "focus": "#9054AE",
+    "focusBorder": "#DB75D5",
+    "focusButton": "#713A91",
+    "focusAccent": "#F18BE9",
+    "focusError": "#A85072",
+    "focusErrorInactive": "#502A42",
+    "focusWarning": "#A38850",
+    "focusWarningInactive": "#4C4230",
+    "accentActionHover": "#50305F",
+    "accentActionPressed": "#803A8C",
+    "accentButtonActive": "#71347E",
+    "accentTabs": "#ED76E5",
+    "accentCompletion": "#62DDEB",
+    "accentSearchMatchStart": "#886248",
+    "accentSearchMatchEnd": "#72513E",
+    "backgroundButton": "#332441",
+    "backgroundTabsHover": "#241A37",
+    "backgroundTabsUnderlined": "#30203F",
+    "backgroundDragAndDrop": "#342344",
+    "backgroundEditorTabInactive": "#21172E",
+    "backgroundNotification": "#2C203A",
+    "backgroundSearchMatch": "#45304E",
+    "backgroundCounter": "#8B6B9E",
+    "icon": "#D6C6E8",
+    "iconDisabled": "#807693",
+    "shadow": "#090713",
+    "fileColorYellow": "#3B352D",
+    "fileColorGreen": "#293A36",
+    "fileColorBlue": "#253949",
+    "fileColorViolet": "#3C2B49",
+    "fileColorOrange": "#41302E",
+    "fileColorRose": "#412B3B"
+  },
+  "ui": {
+    "Islands": 1,
+    "Island.borderColor": "background",
+    "*": {
+      "background": "background",
+      "foreground": "foreground",
+      "infoForeground": "foregroundInfo",
+      "selectionInactiveBackground": "selectionInactive",
+      "selectionBackgroundInactive": "selectionInactive",
+      "lightSelectionBackground": "selection",
+      "lightSelectionForeground": "foregroundWhite",
+      "lightSelectionInactiveBackground": "selectionInactive",
+      "lightSelectionInactiveForeground": "foreground",
+      "disabledBackground": "background",
+      "inactiveBackground": "background",
+      "disabledForeground": "foregroundDisabled",
+      "disabledText": "foregroundDisabled",
+      "inactiveForeground": "foregroundDisabled",
+      "acceleratorForeground": "foregroundAccelerator",
+      "acceleratorSelectionForeground": "foregroundAccelerator",
+      "borderColor": "border",
+      "disabledBorderColor": "border",
+      "focusColor": "focus",
+      "focusedBorderColor": "focusBorder",
+      "separatorForeground": "separator",
+      "separatorColor": "separator",
+      "lineSeparatorColor": "separator",
+      "modifiedItemForeground": "itemModified"
+    },
+    "ActionButton": {
+      "hoverBackground": "accentActionHover",
+      "hoverBorderColor": "accentActionHover",
+      "pressedBackground": "accentActionPressed",
+      "pressedBorderColor": "accentActionPressed"
+    },
+    "Borders": {
+      "color": "backgroundNotification",
+      "ContrastBorderColor": "borderContrast"
+    },
+    "Button": {
+      "startBackground": "backgroundButton",
+      "endBackground": "backgroundButton",
+      "startBorderColor": "borderButton",
+      "endBorderColor": "borderButton",
+      "shadowColor": "shadow",
+      "default": {
+        "foreground": "foregroundButton",
+        "startBackground": "accentActionPressed",
+        "endBackground": "accentButtonActive",
+        "startBorderColor": "borderButtonActive",
+        "endBorderColor": "accentButtonActive",
+        "focusedBorderColor": "focusAccent",
+        "focusColor": "focusButton",
+        "shadowColor": "shadow"
+      }
+    },
+    "ComboBox": {
+      "background": "background",
+      "nonEditableBackground": "background",
+      "modifiedItemForeground": "focusAccent",
+      "ArrowButton": {
+        "iconColor": "icon",
+        "background": "background",
+        "disabledIconColor": "iconDisabled",
+        "nonEditableBackground": "background"
+      }
+    },
+    "ComboPopup.border": "1,1,1,1,#FFFFFF12",
+    "CompletionPopup": {
+      "matchForeground": "accentCompletion"
+    },
+    "Component": {
+      "errorFocusColor": "focusError",
+      "inactiveErrorFocusColor": "focusErrorInactive",
+      "warningFocusColor": "focusWarning",
+      "inactiveWarningFocusColor": "focusWarningInactive",
+      "iconColor": "foreground",
+      "hoverIconColor": "foregroundWhite"
+    },
+    "Counter": {
+      "background": "backgroundCounter",
+      "foreground": "background"
+    },
+    "Debugger.EvaluateExpression.background": "background",
+    "DebuggerPopup.borderColor": "border",
+    "DefaultTabs": {
+      "borderColor": "borderTabs",
+      "background": "background",
+      "inactiveUnderlineColor": "focus",
+      "hoverBackground": "backgroundTabsHover",
+      "underlineColor": "accentTabs",
+      "underlineHeight": 2,
+      "underlinedTabBackground": "backgroundTabsUnderlined"
+    },
+    "DragAndDrop": {
+      "areaForeground": "foreground",
+      "areaBackground": "backgroundDragAndDrop",
+      "borderColor": "border"
+    },
+    "Editor": {
+      "background": "editorBackground",
+      "SearchField.background": "background",
+      "ToolTip.background": "background"
+    },
+    "EditorTabs": {
+      "tabInsets": true,
+      "background": "background",
+      "underlinedTabBackground": "background",
+      "inactiveColoredFileBackground": "backgroundEditorTabInactive"
+    },
+    "FileColor": {
+      "Yellow": "fileColorYellow",
+      "Green": "fileColorGreen",
+      "Blue": "fileColorBlue",
+      "Violet": "fileColorViolet",
+      "Orange": "fileColorOrange",
+      "Rose": "fileColorRose"
+    },
+    "List.background": "background",
+    "MainToolbar": {
+      "background": "background",
+      "Icon.background": "background"
+    },
+    "MainWindow.Tab.background": "background",
+    "MemoryIndicator.allocatedBackground": "background",
+    "Menu.background": "background",
+    "Notification": {
+      "background": "background",
+      "borderColor": "backgroundNotification"
+    },
+    "NotificationsToolwindow": {
+      "newNotification.background": "backgroundNotification"
+    },
+    "Panel.background": "background",
+    "ParameterInfo.background": "background",
+    "Plugins": {
+      "borderColor": "borderTransparent"
+    },
+    "Popup": {
+      "background": "background",
+      "Header.activeBackground": "background",
+      "Header.inactiveBackground": "background"
+    },
+    "PopupMenu.background": "background",
+    "SearchEverywhere": {
+      "Header.background": "background",
+      "SearchField.background": "background",
+      "Tab": {
+        "selectedForeground": "foregroundSearch",
+        "selectedBackground": "backgroundSearchMatch"
+      }
+    },
+    "SearchMatch": {
+      "startBackground": "accentSearchMatchStart",
+      "endBackground": "accentSearchMatchEnd"
+    },
+    "SpeedSearch.background": "background",
+    "StatusBar.background": "background",
+    "Table.background": "background",
+    "TextArea.background": "background",
+    "TextField.background": "background",
+    "TitlePane.background": "background",
+    "ToggleButton": {
+      "onBackground": "accentTabs"
+    },
+    "Toolbar.Floating.borderColor": "backgroundNotification",
+    "ToolTip.background": "background",
+    "ToolWindow": {
+      "background": "background",
+      "Header.background": "background",
+      "Header.inactiveBackground": "background",
+      "Header.borderColor": "borderTransparent",
+      "Stripe.background": "background"
+    },
+    "Tree.background": "background",
+    "WelcomeScreen": {
+      "background": "background",
+      "borderColor": "borderTransparent",
+      "Details.background": "background",
+      "SidePanel.background": "background",
+      "Projects.background": "background",
+      "Projects.actions.background": "background"
+    }
+  }
+}
