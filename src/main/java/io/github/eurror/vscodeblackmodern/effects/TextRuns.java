@@ -1,0 +1,350 @@
+package io.github.eurror.vscodeblackmodern.effects;
+
+import com.intellij.openapi.editor.Caret;
+import com.intellij.openapi.editor.FoldRegion;
+import com.intellij.openapi.editor.FoldingModel;
+import com.intellij.openapi.editor.InlayModel;
+import com.intellij.openapi.editor.SoftWrapModel;
+import com.intellij.openapi.editor.VisualPosition;
+import com.intellij.openapi.editor.colors.EditorColors;
+import com.intellij.openapi.editor.colors.EditorColorsScheme;
+import com.intellij.openapi.editor.colors.FontPreferences;
+import com.intellij.openapi.editor.ex.EditorEx;
+import com.intellij.openapi.editor.ex.MarkupModelEx;
+import com.intellij.openapi.editor.ex.RangeHighlighterEx;
+import com.intellij.openapi.editor.highlighter.HighlighterIterator;
+import com.intellij.openapi.editor.impl.ComplementaryFontsRegistry;
+import com.intellij.openapi.editor.markup.HighlighterLayer;
+import com.intellij.openapi.editor.markup.HighlighterTargetArea;
+import com.intellij.openapi.editor.markup.TextAttributes;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Rectangle;
+import java.awt.font.FontRenderContext;
+import java.awt.font.GlyphVector;
+import java.awt.geom.Point2D;
+import java.text.Bidi;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.Comparator;
+import java.util.List;
+import org.jetbrains.annotations.NotNull;
+
+final class TextRuns {
+  static final int MAX_FRAME_CHARS = 64 * 1024;
+  private static final int ASCII_CACHE_SIZE = 128;
+
+  record Run(
+      int start,
+      int end,
+      Font font,
+      Color color,
+      float x,
+      float baseline,
+      GlyphVector glyphs,
+      boolean exact) {}
+
+  record Frame(CharSequence text, int start, List<Run> runs, BitSet tokenStarts) {
+    static final Frame EMPTY = new Frame("", 0, List.of(), new BitSet());
+
+    boolean isTokenStart(int offset) {
+      return tokenStarts.get(offset - start);
+    }
+  }
+
+  private final EditorEx editor;
+  private final CharSequence text;
+  private final int start;
+  private final int end;
+  private final Color[] foreground;
+  private final int[] fontStyle;
+  private final BitSet tokenStarts;
+  private final BitSet excluded;
+  private final FontPreferences fontPreferences;
+  private final FontRenderContext frc;
+  private final Font[][] asciiFonts = new Font[4][];
+
+  private TextRuns(EditorEx editor, CharSequence text, int start, int end, FontRenderContext frc) {
+    this.editor = editor;
+    this.text = text;
+    this.start = start;
+    this.end = end;
+    this.frc = frc;
+    int length = end - start;
+    foreground = new Color[length];
+    fontStyle = new int[length];
+    tokenStarts = new BitSet(length + 1);
+    excluded = new BitSet(length);
+    fontPreferences = editor.getColorsScheme().getFontPreferences();
+  }
+
+  static @NotNull Frame collect(
+      @NotNull EditorEx editor, @NotNull Rectangle area, @NotNull FontRenderContext frc) {
+    CharSequence text = editor.getDocument().getImmutableCharSequence();
+    if (text.isEmpty() || area.isEmpty()) return Frame.EMPTY;
+    int firstLine = editor.yToVisualLine(Math.max(0, area.y));
+    int lastLine = editor.yToVisualLine(area.y + area.height);
+    int start = editor.visualPositionToOffset(new VisualPosition(firstLine, 0));
+    int end =
+        Math.min(text.length(), editor.visualPositionToOffset(new VisualPosition(lastLine + 1, 0)));
+    if (end <= start || end - start > MAX_FRAME_CHARS) return Frame.EMPTY;
+    TextRuns collector = new TextRuns(editor, text, start, end, frc);
+    collector.resolveAttributes();
+    collector.excludeSelectionWithOwnForeground();
+    return new Frame(text, start, collector.buildRuns(area), collector.tokenStarts);
+  }
+
+  private void resolveAttributes() {
+    EditorColorsScheme scheme = editor.getColorsScheme();
+    Arrays.fill(foreground, scheme.getDefaultForeground());
+    BitSet lexerForeground = new BitSet(foreground.length);
+    HighlighterIterator iterator = editor.getHighlighter().createIterator(start);
+    while (!iterator.atEnd() && iterator.getStart() < end) {
+      int from = Math.max(iterator.getStart(), start) - start;
+      int to = Math.min(iterator.getEnd(), end) - start;
+      tokenStarts.set(from);
+      TextAttributes attributes = iterator.getTextAttributes();
+      if (attributes != null && from < to) {
+        if (attributes.getForegroundColor() != null) {
+          Arrays.fill(foreground, from, to, attributes.getForegroundColor());
+          lexerForeground.set(from, to);
+        }
+        Arrays.fill(fontStyle, from, to, attributes.getFontType());
+      }
+      iterator.advance();
+    }
+
+    List<RangeHighlighterEx> highlighters = new ArrayList<>();
+    collectForegroundHighlighters(editor.getFilteredDocumentMarkupModel(), scheme, highlighters);
+    collectForegroundHighlighters(editor.getMarkupModel(), scheme, highlighters);
+    highlighters.sort(Comparator.comparingInt(RangeHighlighterEx::getLayer));
+    for (RangeHighlighterEx highlighter : highlighters) {
+      int from = Math.max(highlighter.getStartOffset(), start) - start;
+      int to = Math.min(highlighter.getEndOffset(), end) - start;
+      if (from >= to) continue;
+      TextAttributes attributes = highlighter.getTextAttributes(scheme);
+      if (attributes == null) continue;
+      boolean belowSyntax = highlighter.getLayer() < HighlighterLayer.SYNTAX;
+      Color color = attributes.getForegroundColor();
+      if (color != null) {
+        for (int i = from; i < to; i++) {
+          if (!belowSyntax || !lexerForeground.get(i)) foreground[i] = color;
+        }
+        tokenStarts.set(from);
+        tokenStarts.set(to);
+      }
+      if (attributes.getFontType() != Font.PLAIN) {
+        Arrays.fill(fontStyle, from, to, attributes.getFontType());
+      }
+    }
+  }
+
+  private void collectForegroundHighlighters(
+      MarkupModelEx model, EditorColorsScheme scheme, List<RangeHighlighterEx> sink) {
+    model.processRangeHighlightersOverlappingWith(
+        start,
+        end,
+        highlighter -> {
+          if (highlighter.getTargetArea() == HighlighterTargetArea.EXACT_RANGE
+              && highlighter.getCustomRenderer() == null) {
+            TextAttributes attributes = highlighter.getTextAttributes(scheme);
+            if (attributes != null
+                && (attributes.getForegroundColor() != null
+                    || attributes.getFontType() != Font.PLAIN)) {
+              sink.add(highlighter);
+            }
+          }
+          return true;
+        });
+  }
+
+  private void excludeSelectionWithOwnForeground() {
+    if (editor.getColorsScheme().getColor(EditorColors.SELECTION_FOREGROUND_COLOR) == null) return;
+    for (Caret caret : editor.getCaretModel().getAllCarets()) {
+      if (!caret.hasSelection()) continue;
+      int from = Math.max(caret.getSelectionStart(), start) - start;
+      int to = Math.min(caret.getSelectionEnd(), end) - start;
+      if (from < to) excluded.set(from, to);
+    }
+  }
+
+  private List<Run> buildRuns(Rectangle area) {
+    FoldingModel folding = editor.getFoldingModel();
+    SoftWrapModel softWraps = editor.getSoftWrapModel();
+    InlayModel inlays = editor.getInlayModel();
+    List<Run> runs = new ArrayList<>();
+    List<Piece> segment = new ArrayList<>();
+    int offset = start;
+    while (offset < end) {
+      FoldRegion fold = folding.getCollapsedRegionAtOffset(offset);
+      if (fold != null) {
+        offset = Math.max(offset + 1, fold.getEndOffset());
+        continue;
+      }
+      if (isBreak(text.charAt(offset)) || excluded.get(offset - start)) {
+        offset++;
+        continue;
+      }
+      int rel = offset - start;
+      int codePoint = Character.codePointAt(text, offset);
+      Font font = fontFor(codePoint, fontStyle[rel]);
+      Character.UnicodeScript script = significantScript(codePoint);
+      int next = offset + Character.charCount(codePoint);
+      while (next < end) {
+        int r = next - start;
+        if (isBreak(text.charAt(next))
+            || excluded.get(r)
+            || fontStyle[r] != fontStyle[rel]
+            || !foreground[r].equals(foreground[rel])
+            || softWraps.getSoftWrap(next) != null
+            || inlays.hasInlineElementAt(next)
+            || folding.getCollapsedRegionAtOffset(next) != null) {
+          break;
+        }
+        int nextCodePoint = Character.codePointAt(text, next);
+        if (!fontFor(nextCodePoint, fontStyle[r]).equals(font)) break;
+        Character.UnicodeScript nextScript = significantScript(nextCodePoint);
+        if (nextScript != null) {
+          if (script != null && script != nextScript) break;
+          script = nextScript;
+        }
+        next += Character.charCount(nextCodePoint);
+      }
+      boolean continuesSegment =
+          !segment.isEmpty()
+              && segment.getLast().to() == offset
+              && softWraps.getSoftWrap(offset) == null
+              && !inlays.hasInlineElementAt(offset);
+      if (!continuesSegment) flushSegment(segment, area, runs);
+      segment.add(new Piece(offset, next, font, foreground[rel]));
+      offset = next;
+    }
+    flushSegment(segment, area, runs);
+    return runs;
+  }
+
+  private record Piece(int from, int to, Font font, Color color) {}
+
+  private void flushSegment(List<Piece> segment, Rectangle area, List<Run> sink) {
+    if (segment.isEmpty()) return;
+    try {
+      Point2D origin = editor.offsetToPoint2D(segment.getFirst().from(), true, false);
+      double top = origin.getY();
+      if (top > area.getMaxY() || top + editor.getLineHeight() < area.y) return;
+      float baseline = (float) (top + editor.getAscent());
+      List<Run> laidOut = new ArrayList<>(segment.size());
+      double x = origin.getX();
+      for (Piece piece : segment) {
+        GlyphVector glyphs = shape(piece);
+        if (glyphs == null) {
+          laidOut = null;
+          break;
+        }
+        laidOut.add(
+            new Run(
+                piece.from(),
+                piece.to(),
+                piece.font(),
+                piece.color(),
+                (float) x,
+                baseline,
+                glyphs,
+                true));
+        x += glyphs.getGlyphPosition(glyphs.getNumGlyphs()).getX();
+      }
+      double expectedEnd = editor.offsetToPoint2D(segment.getLast().to(), false, true).getX();
+      if (laidOut != null && Math.abs(expectedEnd - x) < 0.5) {
+        for (Run run : laidOut) {
+          if (!isBlank(run.start(), run.end())) sink.add(run);
+        }
+        return;
+      }
+      for (Piece piece : segment) {
+        Run run = layoutAlone(piece, baseline);
+        if (run != null && !isBlank(run.start(), run.end())) sink.add(run);
+      }
+    } finally {
+      segment.clear();
+    }
+  }
+
+  private Run layoutAlone(Piece piece, float baseline) {
+    GlyphVector glyphs = shape(piece);
+    if (glyphs == null) return null;
+    float x = (float) editor.offsetToPoint2D(piece.from(), true, false).getX();
+    double expectedWidth = editor.offsetToPoint2D(piece.to(), false, true).getX() - x;
+    double actualWidth = glyphs.getGlyphPosition(glyphs.getNumGlyphs()).getX();
+    boolean exact = Math.abs(expectedWidth - actualWidth) < 0.5;
+    if (!exact) {
+      if (glyphs.getNumGlyphs() != piece.to() - piece.from()) return null;
+      for (int i = 0; i < glyphs.getNumGlyphs(); i++) {
+        double charX = editor.offsetToPoint2D(piece.from() + i, true, false).getX() - x;
+        glyphs.setGlyphPosition(i, new Point2D.Double(charX, 0));
+      }
+    }
+    return new Run(
+        piece.from(), piece.to(), piece.font(), piece.color(), x, baseline, glyphs, exact);
+  }
+
+  private GlyphVector shape(Piece piece) {
+    char[] chars = new char[piece.to() - piece.from()];
+    for (int i = 0; i < chars.length; i++) chars[i] = text.charAt(piece.from() + i);
+    Font font = piece.font();
+    boolean complex =
+        font.hasLayoutAttributes()
+            || Font.textRequiresLayout(chars, 0, chars.length)
+            || hasSurrogates(chars);
+    if (complex && Bidi.requiresBidi(chars, 0, chars.length)) return null;
+    return complex
+        ? font.layoutGlyphVector(frc, chars, 0, chars.length, Font.LAYOUT_LEFT_TO_RIGHT)
+        : font.createGlyphVector(frc, chars);
+  }
+
+  private boolean isBlank(int from, int to) {
+    for (int i = from; i < to; i++) {
+      if (!Character.isWhitespace(text.charAt(i))) return false;
+    }
+    return true;
+  }
+
+  private Font fontFor(int codePoint, int style) {
+    int styleIndex = style & 3;
+    if (codePoint < ASCII_CACHE_SIZE) {
+      Font[] cache = asciiFonts[styleIndex];
+      if (cache == null) cache = asciiFonts[styleIndex] = new Font[ASCII_CACHE_SIZE];
+      Font font = cache[codePoint];
+      if (font == null) {
+        font =
+            cache[codePoint] =
+                ComplementaryFontsRegistry.getFontAbleToDisplay(
+                        codePoint, styleIndex, fontPreferences, frc)
+                    .getFont();
+      }
+      return font;
+    }
+    return ComplementaryFontsRegistry.getFontAbleToDisplay(
+            codePoint, styleIndex, fontPreferences, frc)
+        .getFont();
+  }
+
+  private static boolean isBreak(char c) {
+    return c == '\n' || c == '\r' || c == '\t';
+  }
+
+  private static boolean hasSurrogates(char[] chars) {
+    for (char c : chars) {
+      if (Character.isSurrogate(c)) return true;
+    }
+    return false;
+  }
+
+  private static Character.UnicodeScript significantScript(int codePoint) {
+    if (codePoint < 0x2ea) return null;
+    Character.UnicodeScript script = Character.UnicodeScript.of(codePoint);
+    return switch (script) {
+      case COMMON, INHERITED, UNKNOWN -> null;
+      default -> script;
+    };
+  }
+}

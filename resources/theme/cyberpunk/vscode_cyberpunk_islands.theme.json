@@ -1,7 +1,8 @@
 {
-  "name": "VSCode Cyberpunk",
+  "name": "VSCode Cyberpunk (Islands)",
   "author": "Evr Olzhobai",
   "dark": true,
+  "parentTheme": "Islands Dark",
   "editorScheme": "/theme/cyberpunk/vscode_cyberpunk.xml",
   "colors": {
     "background": "#151027",
@@ -57,6 +58,8 @@
     "fileColorRose": "#412B3B"
   },
   "ui": {
+    "Islands": 1,
+    "Island.borderColor": "background",
     "*": {
       "background": "background",
       "foreground": "foreground",

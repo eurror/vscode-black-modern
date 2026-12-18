@@ -1,0 +1,466 @@
+package io.github.eurror.vscodeblackmodern.effects;
+
+import com.intellij.ide.ui.AntialiasingType;
+import com.intellij.ide.ui.UISettings;
+import com.intellij.openapi.command.WriteCommandAction;
+import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.editor.EditorCustomElementRenderer;
+import com.intellij.openapi.editor.EditorFactory;
+import com.intellij.openapi.editor.EditorKind;
+import com.intellij.openapi.editor.Inlay;
+import com.intellij.openapi.editor.colors.EditorColorsManager;
+import com.intellij.openapi.editor.colors.EditorColorsScheme;
+import com.intellij.openapi.editor.ex.EditorEx;
+import com.intellij.openapi.editor.markup.HighlighterLayer;
+import com.intellij.openapi.editor.markup.HighlighterTargetArea;
+import com.intellij.openapi.editor.markup.RangeHighlighter;
+import com.intellij.openapi.editor.markup.TextAttributes;
+import com.intellij.testFramework.EditorTestUtil;
+import com.intellij.testFramework.fixtures.BasePlatformTestCase;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class EditorEffectsPaintTest extends BasePlatformTestCase {
+  private static final int WIDTH = 900;
+  private static final int HEIGHT = 420;
+  private static final Color CYBERPUNK_BACKGROUND = new Color(0x0C0A1B);
+  private static final Color[] PALETTE = {
+    new Color(0xF1, 0x8B, 0xE9),
+    new Color(0x62, 0xDD, 0xEB),
+    new Color(0xE6, 0xE6, 0x6A),
+    new Color(0x8C, 0xD7, 0xFF),
+  };
+  private static final String CODE =
+      """
+      class Neon { fun glow(a: Int) -> Int = a != 0 && a >= 1 || a <= 2 }
+      \tval tabbed = "string\tafter tab" // comment www ===
+      val long = listOf(alpha, beta, gamma, delta, epsilon, zeta, eta, theta, iota, kappa, lambda, mu, nu, xi, omicron)
+      val unicode = "ünïcødé ✓ кириллица 日本語"
+      """;
+
+  private EffectsSettings.Values saved;
+  private AntialiasingType savedAntialiasing;
+  private final List<EditorEx> editors = new ArrayList<>();
+
+  @Override
+  protected void setUp() throws Exception {
+    super.setUp();
+    saved = EffectsSettings.getInstance().snapshot();
+    savedAntialiasing = UISettings.getInstance().getEditorAAType();
+  }
+
+  @Override
+  protected void tearDown() throws Exception {
+    try {
+      for (EditorEx editor : editors) EditorFactory.getInstance().releaseEditor(editor);
+      editors.clear();
+      EffectsSettings.getInstance().update(saved);
+      UISettings.getInstance().setEditorAAType(savedAntialiasing);
+    } finally {
+      super.tearDown();
+    }
+  }
+
+  public void testAttachesTwoHighlightersToMainEditorsOnlyAndRemovesThemOnDetach() {
+    EditorEx main = createEditor(CODE, EditorKind.MAIN_EDITOR);
+    EditorEx console = createEditor(CODE, EditorKind.CONSOLE);
+    assertEquals(2, effectHighlighters(main).size());
+    assertEquals(0, effectHighlighters(console).size());
+
+    WriteCommandAction.runWriteCommandAction(
+        getProject(),
+        () -> {
+          main.getDocument().setText("");
+          main.getDocument().setText(CODE + CODE);
+        });
+    for (RangeHighlighter highlighter : effectHighlighters(main)) {
+      assertEquals(0, highlighter.getStartOffset());
+      assertEquals(main.getDocument().getTextLength(), highlighter.getEndOffset());
+    }
+
+    EditorEffectsService.getInstance().detach(main);
+    assertEquals(0, effectHighlighters(main).size());
+  }
+
+  public void testOtherSchemesAreUntouchedByDefault() {
+    applySettings(values -> values.allSchemes = false);
+    EditorEx editor = createColoredEditor(CODE);
+    assertFalse(EffectsSettings.CYBERPUNK_SCHEME.equals(editor.getColorsScheme().getName()));
+    BufferedImage plain =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = false;
+            });
+    BufferedImage enabled = paintWith(editor, 1, values -> {});
+    assertEquals(0, countDifferent(plain, enabled));
+
+    EditorColorsScheme cyberpunk =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    cyberpunk.setName(EffectsSettings.CYBERPUNK_SCHEME);
+    editor.setColorsScheme(cyberpunk);
+    assertTrue(
+        countDifferent(
+                paintWith(
+                    editor,
+                    1,
+                    values -> {
+                      values.glowEnabled = false;
+                      values.gradientEnabled = false;
+                    }),
+                paintWith(editor, 1, values -> {}))
+            > 0);
+  }
+
+  public void testGradientRepaintsOnlyExistingInkWithoutLigatures() {
+    assertGradientMatchesEditorLayout(false, AntialiasingType.GREYSCALE);
+  }
+
+  public void testGradientRepaintsOnlyExistingInkWithLigatures() {
+    assertGradientMatchesEditorLayout(true, AntialiasingType.GREYSCALE);
+  }
+
+  public void testGradientRepaintsOnlyExistingInkWithSubpixelAntialiasing() {
+    assertGradientMatchesEditorLayout(true, AntialiasingType.SUBPIXEL);
+  }
+
+  public void testGlowStaysBehindTextAndWithinPadding() {
+    EditorEx editor = createColoredEditor(CODE);
+    Color background = editor.getBackgroundColor();
+    BufferedImage plain =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.allSchemes = true;
+              values.glowEnabled = false;
+              values.gradientEnabled = false;
+            });
+    BufferedImage glowing =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.allSchemes = true;
+              values.gradientEnabled = false;
+              values.glowRadius = 6;
+              values.glowOpacity = 100;
+            });
+    int padding = GlowAtlas.padding(6) + 1;
+    int haloPixels = 0;
+    for (int y = 0; y < plain.getHeight(); y++) {
+      for (int x = 0; x < plain.getWidth(); x++) {
+        if (plain.getRGB(x, y) == glowing.getRGB(x, y)) continue;
+        assertTrue(
+            "halo too far from text at " + x + "," + y,
+            hasInkNearby(plain, background, x, y, padding));
+        if (plain.getRGB(x, y) == (background.getRGB() | 0xFF000000)) haloPixels++;
+      }
+    }
+    assertTrue("glow painted no halo pixels", haloPixels > 1000);
+  }
+
+  public void testRunsFollowHighlighterColorsAndEditorLayout() {
+    EditorEx editor = createColoredEditor(CODE);
+    paintWith(editor, 1, values -> values.allSchemes = true);
+    BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    try {
+      TextRuns.Frame frame =
+          TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
+      assertFalse(frame.runs().isEmpty());
+      CharSequence text = editor.getDocument().getImmutableCharSequence();
+      for (TextRuns.Run run : frame.runs()) {
+        for (int i = run.start(); i < run.end(); i++)
+          assertTrue(text.charAt(i) != '\t' && text.charAt(i) != '\n');
+        assertTrue(
+            "run " + text.subSequence(run.start(), run.end()) + " is not aligned with the editor",
+            run.exact());
+      }
+      int neon = CODE.indexOf("Neon");
+      TextRuns.Run neonRun =
+          frame.runs().stream()
+              .filter(r -> r.start() <= neon && neon < r.end())
+              .findFirst()
+              .orElseThrow();
+      assertTrue(Arrays.asList(PALETTE).contains(neonRun.color()));
+    } finally {
+      g.dispose();
+    }
+  }
+
+  public void testPaintCostIsReported() {
+    StringBuilder text = new StringBuilder();
+    for (int i = 0; i < 40; i++) text.append(CODE);
+    EditorEx editor = createColoredEditor(text.toString());
+    int padding = GlowAtlas.padding(new EffectsSettings.Values().glowRadius);
+    Rectangle viewport = new Rectangle(0, 0, WIDTH, HEIGHT);
+    Rectangle line =
+        new Rectangle(
+            0, 8 * editor.getLineHeight() - padding, WIDTH, editor.getLineHeight() + 2 * padding);
+    for (double scale : new double[] {1, 2}) {
+      for (Rectangle clip : new Rectangle[] {viewport, line}) {
+        long plain =
+            medianPaintNanos(
+                editor,
+                scale,
+                clip,
+                values -> {
+                  values.allSchemes = true;
+                  values.glowEnabled = false;
+                  values.gradientEnabled = false;
+                });
+        long effects = medianPaintNanos(editor, scale, clip, values -> values.allSchemes = true);
+        System.out.printf(
+            "[CyberpunkEffects] %s %dx%d @%.0fx: editor %d us, editor+effects %d us%n",
+            clip == viewport ? "full viewport" : "one line + glow padding",
+            clip.width,
+            clip.height,
+            scale,
+            plain / 1000,
+            effects / 1000);
+        assertTrue("effects paint took " + effects / 1_000_000 + " ms", effects < 500_000_000L);
+      }
+    }
+  }
+
+  private void assertGradientMatchesEditorLayout(boolean ligatures, AntialiasingType antialiasing) {
+    UISettings.getInstance().setEditorAAType(antialiasing);
+    EditorEx editor = createColoredEditor(CODE);
+    editor.getColorsScheme().setUseLigatures(ligatures);
+    addInlay(editor, CODE.indexOf("(a: Int)") + 1);
+    Color background = editor.getBackgroundColor();
+    assertEquals(expectedTextHint(antialiasing), textAntialiasingDuringPaint(editor));
+    assertEquals(ligatures, usesLigatureFonts(editor));
+    for (double scale : new double[] {1, 2}) {
+      for (int fontSize : new int[] {13, 21}) {
+        editor.setFontSize(fontSize);
+        for (boolean softWraps : new boolean[] {false, true}) {
+          if (softWraps) {
+            EditorTestUtil.configureSoftWrapsAndViewport(
+                editor, 60, HEIGHT / editor.getLineHeight());
+          } else {
+            editor.getSettings().setUseSoftWraps(false);
+          }
+          String label =
+              "ligatures="
+                  + ligatures
+                  + " aa="
+                  + antialiasing
+                  + " scale="
+                  + scale
+                  + " font="
+                  + fontSize
+                  + " softWraps="
+                  + softWraps;
+          BufferedImage plain =
+              paintWith(
+                  editor,
+                  scale,
+                  values -> {
+                    values.allSchemes = true;
+                    values.glowEnabled = false;
+                    values.gradientEnabled = false;
+                  });
+          if (softWraps)
+            assertFalse(label, editor.getSoftWrapModel().getRegisteredSoftWraps().isEmpty());
+          BufferedImage gradient =
+              paintWith(
+                  editor,
+                  scale,
+                  values -> {
+                    values.allSchemes = true;
+                    values.glowEnabled = false;
+                    values.gradientHueShift = 120;
+                  });
+          int changed = 0;
+          int foreign = 0;
+          for (int y = 0; y < plain.getHeight(); y++) {
+            for (int x = 0; x < plain.getWidth(); x++) {
+              if (plain.getRGB(x, y) == gradient.getRGB(x, y)) continue;
+              changed++;
+              if (plain.getRGB(x, y) == (background.getRGB() | 0xFF000000)) foreign++;
+            }
+          }
+          assertTrue(label + ": gradient changed nothing", changed > 500);
+          assertEquals(label + ": gradient painted outside the editor's glyphs", 0, foreign);
+        }
+      }
+    }
+  }
+
+  private static boolean usesLigatureFonts(EditorEx editor) {
+    BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    try {
+      TextRuns.Frame frame =
+          TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
+      return frame.runs().stream().anyMatch(run -> run.font().hasLayoutAttributes());
+    } finally {
+      g.dispose();
+    }
+  }
+
+  private static Object expectedTextHint(AntialiasingType antialiasing) {
+    return antialiasing == AntialiasingType.SUBPIXEL
+        ? RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB
+        : RenderingHints.VALUE_TEXT_ANTIALIAS_ON;
+  }
+
+  private static Object textAntialiasingDuringPaint(EditorEx editor) {
+    Object[] hint = new Object[1];
+    RangeHighlighter probe =
+        editor
+            .getMarkupModel()
+            .addRangeHighlighter(
+                0,
+                editor.getDocument().getTextLength(),
+                HighlighterLayer.FIRST,
+                null,
+                HighlighterTargetArea.EXACT_RANGE);
+    probe.setCustomRenderer((e, h, g) ->
+        hint[0] = ((Graphics2D) g).getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING));
+    try {
+      paintInto(editor, new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB), 1);
+    } finally {
+      editor.getMarkupModel().removeHighlighter(probe);
+    }
+    return hint[0];
+  }
+
+  private EditorEx createEditor(String text, EditorKind kind) {
+    EditorFactory factory = EditorFactory.getInstance();
+    Document document = factory.createDocument(text);
+    EditorEx editor = (EditorEx) factory.createEditor(document, getProject(), kind);
+    editors.add(editor);
+    return editor;
+  }
+
+  private EditorEx createColoredEditor(String text) {
+    EditorEx editor = createEditor(text, EditorKind.MAIN_EDITOR);
+    editor.getSettings().setCaretRowShown(false);
+    editor.getSettings().setRightMarginShown(false);
+    editor.getSettings().setIndentGuidesShown(false);
+    editor.getSettings().setWhitespacesShown(false);
+    editor.setCaretEnabled(false);
+    editor.setBackgroundColor(CYBERPUNK_BACKGROUND);
+    editor.getComponent().setSize(WIDTH, HEIGHT);
+    editor.getComponent().doLayout();
+    editor.getContentComponent().setSize(WIDTH, HEIGHT);
+    Matcher matcher = Pattern.compile("[\\p{L}\\d_]+|[^\\s\\p{L}\\d_]+").matcher(text);
+    int index = 0;
+    while (matcher.find()) {
+      TextAttributes attributes = new TextAttributes();
+      attributes.setForegroundColor(PALETTE[index % PALETTE.length]);
+      if (index % 7 == 3) attributes.setFontType(Font.BOLD);
+      editor
+          .getMarkupModel()
+          .addRangeHighlighter(
+              matcher.start(),
+              matcher.end(),
+              HighlighterLayer.SYNTAX + 1,
+              attributes,
+              HighlighterTargetArea.EXACT_RANGE);
+      index++;
+    }
+    return editor;
+  }
+
+  private static void addInlay(EditorEx editor, int offset) {
+    Inlay<?> inlay =
+        editor
+            .getInlayModel()
+            .addInlineElement(offset, (EditorCustomElementRenderer) inlayToMeasure -> 37);
+    assertNotNull(inlay);
+  }
+
+  private static List<RangeHighlighter> effectHighlighters(EditorEx editor) {
+    return Arrays.stream(editor.getMarkupModel().getAllHighlighters())
+        .filter(h ->
+            h.getCustomRenderer() instanceof GlowRenderer
+                || h.getCustomRenderer() instanceof GradientRenderer)
+        .toList();
+  }
+
+  private static void applySettings(Consumer<EffectsSettings.Values> customizer) {
+    EffectsSettings.Values values = new EffectsSettings.Values();
+    customizer.accept(values);
+    EffectsSettings.getInstance().update(values);
+  }
+
+  private static BufferedImage paintWith(
+      EditorEx editor, double scale, Consumer<EffectsSettings.Values> customizer) {
+    applySettings(customizer);
+    BufferedImage image =
+        new BufferedImage(
+            (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
+    paintInto(editor, image, scale);
+    paintInto(editor, image, scale);
+    return image;
+  }
+
+  private static void paintInto(EditorEx editor, BufferedImage image, double scale) {
+    paintInto(editor, image, scale, new Rectangle(0, 0, WIDTH, HEIGHT));
+  }
+
+  private static void paintInto(
+      EditorEx editor, BufferedImage image, double scale, Rectangle clip) {
+    Graphics2D g = image.createGraphics();
+    try {
+      g.scale(scale, scale);
+      g.setClip(clip);
+      editor.getContentComponent().paint(g);
+    } finally {
+      g.dispose();
+    }
+  }
+
+  private static long medianPaintNanos(
+      EditorEx editor, double scale, Rectangle clip, Consumer<EffectsSettings.Values> customizer) {
+    BufferedImage image = paintWith(editor, scale, customizer);
+    long[] samples = new long[15];
+    for (int i = 0; i < samples.length; i++) {
+      long start = System.nanoTime();
+      paintInto(editor, image, scale, clip);
+      samples[i] = System.nanoTime() - start;
+    }
+    Arrays.sort(samples);
+    return samples[samples.length / 2];
+  }
+
+  private static int countDifferent(BufferedImage a, BufferedImage b) {
+    int count = 0;
+    for (int y = 0; y < a.getHeight(); y++) {
+      for (int x = 0; x < a.getWidth(); x++) {
+        if (a.getRGB(x, y) != b.getRGB(x, y)) count++;
+      }
+    }
+    return count;
+  }
+
+  private static boolean hasInkNearby(
+      BufferedImage image, Color background, int x, int y, int distance) {
+    int backgroundRgb = background.getRGB() | 0xFF000000;
+    for (int dy = -distance; dy <= distance; dy++) {
+      for (int dx = -distance; dx <= distance; dx++) {
+        int nx = x + dx;
+        int ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= image.getWidth() || ny >= image.getHeight()) continue;
+        if (image.getRGB(nx, ny) != backgroundRgb) return true;
+      }
+    }
+    return false;
+  }
+}

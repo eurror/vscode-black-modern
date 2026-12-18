@@ -1,0 +1,114 @@
+package io.github.eurror.vscodeblackmodern.effects;
+
+import com.intellij.openapi.options.Configurable;
+import com.intellij.ui.components.JBCheckBox;
+import com.intellij.ui.components.JBLabel;
+import com.intellij.util.ui.FormBuilder;
+import com.intellij.util.ui.UIUtil;
+import javax.swing.JComponent;
+import javax.swing.JPanel;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
+import org.jetbrains.annotations.Nls;
+import org.jetbrains.annotations.NotNull;
+
+final class EffectsConfigurable implements Configurable {
+  private JBCheckBox glowEnabled;
+  private JSpinner glowRadius;
+  private JSpinner glowOpacity;
+  private JBCheckBox gradientEnabled;
+  private JSpinner gradientHueShift;
+  private JBCheckBox allSchemes;
+  private JPanel panel;
+
+  @Override
+  public @Nls String getDisplayName() {
+    return "VSCode Cyberpunk Effects";
+  }
+
+  @Override
+  public @NotNull JComponent createComponent() {
+    glowEnabled = new JBCheckBox("Glow behind text");
+    glowRadius =
+        new JSpinner(
+            new SpinnerNumberModel(6, EffectsSettings.MIN_RADIUS, EffectsSettings.MAX_RADIUS, 1));
+    glowOpacity = new JSpinner(new SpinnerNumberModel(60, 0, 100, 5));
+    gradientEnabled = new JBCheckBox("Text gradient");
+    gradientHueShift =
+        new JSpinner(
+            new SpinnerNumberModel(
+                45, -EffectsSettings.MAX_HUE_SHIFT, EffectsSettings.MAX_HUE_SHIFT, 5));
+    allSchemes =
+        new JBCheckBox("Apply to every color scheme, not only " + EffectsSettings.CYBERPUNK_SCHEME);
+    glowEnabled.addItemListener(e -> updateEnabledState());
+    gradientEnabled.addItemListener(e -> updateEnabledState());
+    panel =
+        FormBuilder.createFormBuilder()
+            .addComponent(glowEnabled)
+            .addLabeledComponent("Glow radius (px):", glowRadius)
+            .addLabeledComponent("Glow opacity (%):", glowOpacity)
+            .addSeparator()
+            .addComponent(gradientEnabled)
+            .addLabeledComponent("Gradient hue shift (°):", gradientHueShift)
+            .addComponent(
+                new JBLabel(
+                    "Each token starts in its own syntax color and shifts hue towards its end.",
+                    UIUtil.ComponentStyle.SMALL,
+                    UIUtil.FontColor.BRIGHTER))
+            .addSeparator()
+            .addComponent(allSchemes)
+            .addComponent(
+                new JBLabel(
+                    "Effects are paused while Power Save Mode is on.",
+                    UIUtil.ComponentStyle.SMALL,
+                    UIUtil.FontColor.BRIGHTER))
+            .addComponentFillVertically(new JPanel(), 0)
+            .getPanel();
+    reset();
+    return panel;
+  }
+
+  @Override
+  public boolean isModified() {
+    return !values().equals(EffectsSettings.getInstance().snapshot());
+  }
+
+  @Override
+  public void apply() {
+    EffectsSettings.getInstance().update(values());
+  }
+
+  @Override
+  public void reset() {
+    EffectsSettings.Values values = EffectsSettings.getInstance().snapshot();
+    glowEnabled.setSelected(values.glowEnabled);
+    glowRadius.setValue(values.glowRadius);
+    glowOpacity.setValue(values.glowOpacity);
+    gradientEnabled.setSelected(values.gradientEnabled);
+    gradientHueShift.setValue(values.gradientHueShift);
+    allSchemes.setSelected(values.allSchemes);
+    updateEnabledState();
+  }
+
+  @Override
+  public void disposeUIResources() {
+    panel = null;
+  }
+
+  private EffectsSettings.Values values() {
+    EffectsSettings.Values values = new EffectsSettings.Values();
+    values.glowEnabled = glowEnabled.isSelected();
+    values.glowRadius = (Integer) glowRadius.getValue();
+    values.glowOpacity = (Integer) glowOpacity.getValue();
+    values.gradientEnabled = gradientEnabled.isSelected();
+    values.gradientHueShift = (Integer) gradientHueShift.getValue();
+    values.allSchemes = allSchemes.isSelected();
+    return values.normalized();
+  }
+
+  private void updateEnabledState() {
+    glowRadius.setEnabled(glowEnabled.isSelected());
+    glowOpacity.setEnabled(glowEnabled.isSelected());
+    gradientHueShift.setEnabled(gradientEnabled.isSelected());
+  }
+}
