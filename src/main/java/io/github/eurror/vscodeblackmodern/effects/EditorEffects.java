@@ -32,8 +32,9 @@ final class EditorEffects implements Disposable {
   EditorEffects(EditorEx editor, EffectsSettings settings, GlowAtlas atlas) {
     this.editor = editor;
     this.settings = settings;
-    this.glowRenderer = new GlowRenderer(settings, atlas);
-    this.gradientRenderer = new GradientRenderer(settings);
+    SharedFrame sharedFrame = new SharedFrame();
+    this.glowRenderer = new GlowRenderer(settings, atlas, sharedFrame);
+    this.gradientRenderer = new GradientRenderer(settings, sharedFrame);
     installHighlighters();
     editor
         .getDocument()

@@ -9,7 +9,7 @@
     VSCode Dark Modern themes with black, pastel, noir, and cyberpunk palettes (with Islands as well), licensed under the BSD 2-Clause License.
   </description>
 
-  <change-notes>Added the Cyberpunk theme</change-notes>
+  <change-notes>Improved performance for Cyberpunk glow and gradient effects</change-notes>
 
   <depends>com.intellij.modules.platform</depends>
 

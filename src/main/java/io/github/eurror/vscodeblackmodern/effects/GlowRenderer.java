@@ -9,6 +9,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.geom.Point2D;
 import org.jetbrains.annotations.NotNull;
@@ -18,17 +19,20 @@ final class GlowRenderer implements CustomHighlighterRenderer {
 
   private final EffectsSettings settings;
   private final GlowAtlas atlas;
+  private final SharedFrame sharedFrame;
   private final PaintStats stats;
 
-  GlowRenderer(EffectsSettings settings, GlowAtlas atlas) {
+  GlowRenderer(EffectsSettings settings, GlowAtlas atlas, SharedFrame sharedFrame) {
     this.settings = settings;
     this.atlas = atlas;
+    this.sharedFrame = sharedFrame;
     this.stats = new PaintStats("glow", atlas);
   }
 
   @Override
   public void paint(
       @NotNull Editor editor, @NotNull RangeHighlighter highlighter, @NotNull Graphics g) {
+    sharedFrame.clear();
     if (!(editor instanceof EditorEx editorEx)
         || !(g instanceof Graphics2D g2)
         || !settings.glowActive(editor)) return;
@@ -43,7 +47,9 @@ final class GlowRenderer implements CustomHighlighterRenderer {
             clip.y - padding,
             clip.width + 2 * padding,
             clip.height + 2 * padding);
-    TextRuns.Frame frame = TextRuns.collect(editorEx, area, g2.getFontRenderContext());
+    FontRenderContext frc = g2.getFontRenderContext();
+    TextRuns.Frame frame = TextRuns.collect(editorEx, area, frc);
+    if (settings.gradientActive(editor)) sharedFrame.publish(editorEx, clip, frc, frame);
     double scale = g2.getTransform().getScaleX();
     if (frame.runs().isEmpty() || !(scale > 0)) return;
 

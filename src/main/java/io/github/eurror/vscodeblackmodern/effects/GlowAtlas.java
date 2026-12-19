@@ -13,9 +13,11 @@ import java.awt.image.DataBufferByte;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.ToLongFunction;
 
 final class GlowAtlas {
-  private static final long MAX_BYTES = 32L << 20;
+  private static final long MAX_MASK_BYTES = 32L << 20;
+  private static final long MAX_COVERAGE_BYTES = 8L << 20;
   private static final float GAIN = 2.5f;
   private static final FontRenderContext OUTLINE_FRC = new FontRenderContext(null, true, true);
 
@@ -25,34 +27,47 @@ final class GlowAtlas {
     }
   }
 
-  private record Key(Font font, int glyph, int rgb, int scalePercent, int radius) {}
+  private record Coverage(byte[] alpha, int width, int height, int dx, int dy) {
+    long bytes() {
+      return alpha.length;
+    }
+  }
+
+  private record GlyphShape(Font font, int glyph, int scalePercent, int radius) {}
+
+  private record Key(GlyphShape shape, int rgb) {}
 
   private static final Mask NO_MASK =
       new Mask(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
+  private static final Coverage NO_COVERAGE = new Coverage(new byte[0], 0, 0, 0, 0);
 
-  private final LinkedHashMap<Key, Mask> masks = new LinkedHashMap<>(512, 0.75f, true);
-  private long bytes;
+  private final Lru<Key, Mask> masks = new Lru<>(MAX_MASK_BYTES, Mask::bytes);
+  private final Lru<GlyphShape, Coverage> coverages =
+      new Lru<>(MAX_COVERAGE_BYTES, Coverage::bytes);
 
   static int padding(int radius) {
     return (int) Math.ceil(1.5 * radius) + 1;
   }
 
   Mask mask(Font font, int glyph, Color color, double scale, int radius) {
-    Key key =
-        new Key(font, glyph, color.getRGB() & 0xFFFFFF, (int) Math.round(scale * 100), radius);
+    GlyphShape shape = new GlyphShape(font, glyph, (int) Math.round(scale * 100), radius);
+    Key key = new Key(shape, color.getRGB() & 0xFFFFFF);
     Mask mask = masks.get(key);
     if (mask == null) {
-      mask = render(font, glyph, key.rgb(), scale, radius);
+      Coverage coverage = coverages.get(shape);
+      if (coverage == null) {
+        coverage = render(font, glyph, scale, radius);
+        coverages.put(shape, coverage);
+      }
+      mask = coverage == NO_COVERAGE ? NO_MASK : colorize(coverage, key.rgb());
       masks.put(key, mask);
-      bytes += mask.bytes();
-      evict();
     }
     return mask == NO_MASK ? null : mask;
   }
 
   void clear() {
     masks.clear();
-    bytes = 0;
+    coverages.clear();
   }
 
   int size() {
@@ -60,22 +75,14 @@ final class GlowAtlas {
   }
 
   long bytes() {
-    return bytes;
+    return masks.bytes() + coverages.bytes();
   }
 
-  private void evict() {
-    Iterator<Map.Entry<Key, Mask>> iterator = masks.entrySet().iterator();
-    while (bytes > MAX_BYTES && iterator.hasNext()) {
-      bytes -= iterator.next().getValue().bytes();
-      iterator.remove();
-    }
-  }
-
-  private static Mask render(Font font, int glyph, int rgb, double scale, int radius) {
+  private static Coverage render(Font font, int glyph, double scale, int radius) {
     Shape outline = font.createGlyphVector(OUTLINE_FRC, new int[] {glyph}).getGlyphOutline(0);
     Shape device = AffineTransform.getScaleInstance(scale, scale).createTransformedShape(outline);
     Rectangle bounds = device.getBounds();
-    if (bounds.isEmpty()) return NO_MASK;
+    if (bounds.isEmpty()) return NO_COVERAGE;
     double sigma = radius * scale / 2;
     int kernelRadius = (int) Math.ceil(3 * sigma);
     int width = bounds.width + 2 * kernelRadius;
@@ -97,13 +104,68 @@ final class GlowAtlas {
     for (int i = 0; i < pixels.length; i++) alpha[i] = (pixels[i] & 0xFF) / 255f;
     float[] blurred = GaussianBlur.blur(alpha, width, height, sigma, kernelRadius);
 
-    int[] argb = new int[blurred.length];
-    for (int i = 0; i < blurred.length; i++) {
-      int a = Math.round(Math.min(1f, blurred[i] * GAIN) * 255);
-      argb[i] = a << 24 | rgb;
+    byte[] glow = new byte[blurred.length];
+    for (int i = 0; i < blurred.length; i++)
+      glow[i] = (byte) Math.round(Math.clamp(blurred[i] * GAIN, 0f, 1f) * 255);
+    return new Coverage(glow, width, height, bounds.x - kernelRadius, bounds.y - kernelRadius);
+  }
+
+  private static Mask colorize(Coverage coverage, int rgb) {
+    int red = rgb >> 16 & 0xFF;
+    int green = rgb >> 8 & 0xFF;
+    int blue = rgb & 0xFF;
+    byte[] alpha = coverage.alpha();
+    int[] premultiplied = new int[alpha.length];
+    for (int i = 0; i < alpha.length; i++) {
+      int a = alpha[i] & 0xFF;
+      premultiplied[i] =
+          a << 24
+              | (red * a + 127) / 255 << 16
+              | (green * a + 127) / 255 << 8
+              | (blue * a + 127) / 255;
     }
-    BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
-    image.setRGB(0, 0, width, height, argb, 0, width);
-    return new Mask(image, bounds.x - kernelRadius, bounds.y - kernelRadius);
+    BufferedImage image =
+        new BufferedImage(coverage.width(), coverage.height(), BufferedImage.TYPE_INT_ARGB_PRE);
+    image.getRaster().setDataElements(0, 0, coverage.width(), coverage.height(), premultiplied);
+    return new Mask(image, coverage.dx(), coverage.dy());
+  }
+
+  private static final class Lru<K, V> {
+    private final LinkedHashMap<K, V> entries = new LinkedHashMap<>(512, 0.75f, true);
+    private final long maxBytes;
+    private final ToLongFunction<V> sizeOf;
+    private long bytes;
+
+    Lru(long maxBytes, ToLongFunction<V> sizeOf) {
+      this.maxBytes = maxBytes;
+      this.sizeOf = sizeOf;
+    }
+
+    V get(K key) {
+      return entries.get(key);
+    }
+
+    void put(K key, V value) {
+      entries.put(key, value);
+      bytes += sizeOf.applyAsLong(value);
+      Iterator<Map.Entry<K, V>> iterator = entries.entrySet().iterator();
+      while (bytes > maxBytes && iterator.hasNext()) {
+        bytes -= sizeOf.applyAsLong(iterator.next().getValue());
+        iterator.remove();
+      }
+    }
+
+    void clear() {
+      entries.clear();
+      bytes = 0;
+    }
+
+    int size() {
+      return entries.size();
+    }
+
+    long bytes() {
+      return bytes;
+    }
   }
 }

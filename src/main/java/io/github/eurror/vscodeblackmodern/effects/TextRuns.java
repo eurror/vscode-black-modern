@@ -2,9 +2,8 @@ package io.github.eurror.vscodeblackmodern.effects;
 
 import com.intellij.openapi.editor.Caret;
 import com.intellij.openapi.editor.FoldRegion;
-import com.intellij.openapi.editor.FoldingModel;
-import com.intellij.openapi.editor.InlayModel;
-import com.intellij.openapi.editor.SoftWrapModel;
+import com.intellij.openapi.editor.Inlay;
+import com.intellij.openapi.editor.SoftWrap;
 import com.intellij.openapi.editor.VisualPosition;
 import com.intellij.openapi.editor.colors.EditorColors;
 import com.intellij.openapi.editor.colors.EditorColorsScheme;
@@ -28,7 +27,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.jetbrains.annotations.NotNull;
 
 final class TextRuns {
@@ -61,9 +62,12 @@ final class TextRuns {
   private final int[] fontStyle;
   private final BitSet tokenStarts;
   private final BitSet excluded;
+  private final BitSet folded;
+  private final BitSet layoutBreaks;
   private final FontPreferences fontPreferences;
   private final FontRenderContext frc;
   private final Font[][] asciiFonts = new Font[4][];
+  private final Map<Integer, Font> otherFonts = new HashMap<>();
 
   private TextRuns(EditorEx editor, CharSequence text, int start, int end, FontRenderContext frc) {
     this.editor = editor;
@@ -76,6 +80,8 @@ final class TextRuns {
     fontStyle = new int[length];
     tokenStarts = new BitSet(length + 1);
     excluded = new BitSet(length);
+    folded = new BitSet(length);
+    layoutBreaks = new BitSet(length);
     fontPreferences = editor.getColorsScheme().getFontPreferences();
   }
 
@@ -92,6 +98,7 @@ final class TextRuns {
     TextRuns collector = new TextRuns(editor, text, start, end, frc);
     collector.resolveAttributes();
     collector.excludeSelectionWithOwnForeground();
+    collector.resolveLayoutBreaks();
     return new Frame(text, start, collector.buildRuns(area), collector.tokenStarts);
   }
 
@@ -169,24 +176,37 @@ final class TextRuns {
     }
   }
 
+  private void resolveLayoutBreaks() {
+    for (FoldRegion fold : editor.getFoldingModel().getRegionsOverlappingWith(start, end)) {
+      if (fold.isExpanded()) continue;
+      int from = Math.max(fold.getStartOffset(), start) - start;
+      int to = Math.min(fold.getEndOffset(), end) - start;
+      if (from < to) folded.set(from, to);
+    }
+    for (SoftWrap softWrap : editor.getSoftWrapModel().getSoftWrapsForRange(start, end))
+      markLayoutBreak(softWrap.getStart());
+    for (Inlay<?> inlay : editor.getInlayModel().getInlineElementsInRange(start, end))
+      markLayoutBreak(inlay.getOffset());
+  }
+
+  private void markLayoutBreak(int offset) {
+    if (offset >= start && offset < end) layoutBreaks.set(offset - start);
+  }
+
   private List<Run> buildRuns(Rectangle area) {
-    FoldingModel folding = editor.getFoldingModel();
-    SoftWrapModel softWraps = editor.getSoftWrapModel();
-    InlayModel inlays = editor.getInlayModel();
     List<Run> runs = new ArrayList<>();
     List<Piece> segment = new ArrayList<>();
     int offset = start;
     while (offset < end) {
-      FoldRegion fold = folding.getCollapsedRegionAtOffset(offset);
-      if (fold != null) {
-        offset = Math.max(offset + 1, fold.getEndOffset());
+      int rel = offset - start;
+      if (folded.get(rel)) {
+        offset = start + folded.nextClearBit(rel);
         continue;
       }
-      if (isBreak(text.charAt(offset)) || excluded.get(offset - start)) {
+      if (isBreak(text.charAt(offset)) || excluded.get(rel)) {
         offset++;
         continue;
       }
-      int rel = offset - start;
       int codePoint = Character.codePointAt(text, offset);
       Font font = fontFor(codePoint, fontStyle[rel]);
       Character.UnicodeScript script = significantScript(codePoint);
@@ -197,9 +217,8 @@ final class TextRuns {
             || excluded.get(r)
             || fontStyle[r] != fontStyle[rel]
             || !foreground[r].equals(foreground[rel])
-            || softWraps.getSoftWrap(next) != null
-            || inlays.hasInlineElementAt(next)
-            || folding.getCollapsedRegionAtOffset(next) != null) {
+            || layoutBreaks.get(r)
+            || folded.get(r)) {
           break;
         }
         int nextCodePoint = Character.codePointAt(text, next);
@@ -212,10 +231,7 @@ final class TextRuns {
         next += Character.charCount(nextCodePoint);
       }
       boolean continuesSegment =
-          !segment.isEmpty()
-              && segment.getLast().to() == offset
-              && softWraps.getSoftWrap(offset) == null
-              && !inlays.hasInlineElementAt(offset);
+          !segment.isEmpty() && segment.getLast().to() == offset && !layoutBreaks.get(rel);
       if (!continuesSegment) flushSegment(segment, area, runs);
       segment.add(new Piece(offset, next, font, foreground[rel]));
       offset = next;
@@ -314,15 +330,19 @@ final class TextRuns {
       Font[] cache = asciiFonts[styleIndex];
       if (cache == null) cache = asciiFonts[styleIndex] = new Font[ASCII_CACHE_SIZE];
       Font font = cache[codePoint];
-      if (font == null) {
-        font =
-            cache[codePoint] =
-                ComplementaryFontsRegistry.getFontAbleToDisplay(
-                        codePoint, styleIndex, fontPreferences, frc)
-                    .getFont();
-      }
+      if (font == null) font = cache[codePoint] = lookupFont(codePoint, styleIndex);
       return font;
     }
+    Integer key = codePoint << 2 | styleIndex;
+    Font font = otherFonts.get(key);
+    if (font == null) {
+      font = lookupFont(codePoint, styleIndex);
+      otherFonts.put(key, font);
+    }
+    return font;
+  }
+
+  private Font lookupFont(int codePoint, int styleIndex) {
     return ComplementaryFontsRegistry.getFontAbleToDisplay(
             codePoint, styleIndex, fontPreferences, frc)
         .getFont();

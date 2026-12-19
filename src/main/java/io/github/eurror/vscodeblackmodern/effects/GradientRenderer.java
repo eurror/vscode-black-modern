@@ -18,10 +18,12 @@ final class GradientRenderer implements CustomHighlighterRenderer {
   private static final float MIN_SATURATION = 0.08f;
 
   private final EffectsSettings settings;
+  private final SharedFrame sharedFrame;
   private final PaintStats stats = new PaintStats("gradient", null);
 
-  GradientRenderer(EffectsSettings settings) {
+  GradientRenderer(EffectsSettings settings, SharedFrame sharedFrame) {
     this.settings = settings;
+    this.sharedFrame = sharedFrame;
   }
 
   @Override
@@ -38,14 +40,20 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     Rectangle clip = g2.getClipBounds();
     if (clip == null) return;
     long startNanos = System.nanoTime();
-    TextRuns.Frame frame = TextRuns.collect(editorEx, clip, g2.getFontRenderContext());
+    FontRenderContext frc = g2.getFontRenderContext();
+    TextRuns.Frame frame = sharedFrame.take(editorEx, clip, frc);
+    if (frame == null || frame == TextRuns.Frame.EMPTY)
+      frame = TextRuns.collect(editorEx, clip, frc);
     if (frame.runs().isEmpty()) return;
     int hueShift = settings.gradientHueShift();
+    int ascent = editor.getAscent();
+    int lineHeight = editor.getLineHeight();
     Graphics2D gg = (Graphics2D) g2.create();
     int glyphCount = 0;
     try {
       for (TextRuns.Run run : frame.runs()) {
-        if (!run.exact()) continue;
+        double top = run.baseline() - ascent;
+        if (!run.exact() || top > clip.getMaxY() || top + lineHeight < clip.y) continue;
         Color target = shiftHue(run.color(), hueShift);
         if (target.getRGB() == run.color().getRGB()) continue;
         glyphCount += paintRun(frame, run, target, gg);
