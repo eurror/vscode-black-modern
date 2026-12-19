@@ -55,6 +55,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
 
     Graphics2D gg = (Graphics2D) g2.create();
     int glyphCount = 0;
+    boolean pending = false;
     try {
       gg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, settings.glowOpacity()));
       gg.setRenderingHint(
@@ -70,6 +71,10 @@ final class GlowRenderer implements CustomHighlighterRenderer {
           double x = run.x() + position.getX();
           if (x > area.getMaxX() || x + margin < area.x) continue;
           GlowAtlas.Mask mask = atlas.mask(frame.text(), run, i, scale, radius);
+          if (mask == GlowAtlas.PENDING) {
+            pending = true;
+            continue;
+          }
           if (mask == null) continue;
           double y = run.baseline() + position.getY();
           gg.drawImage(
@@ -83,6 +88,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     } finally {
       gg.dispose();
     }
+    if (pending) atlas.repaintWhenReady(editor.getContentComponent(), clip);
     stats.record(startNanos, glyphCount);
   }
 }

@@ -29,9 +29,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.swing.JComponent;
 
 public class EditorEffectsPaintTest extends BasePlatformTestCase {
   private static final int WIDTH = 900;
@@ -220,7 +227,7 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
           TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
       for (TextRuns.Run run : frame.runs()) {
         for (int i = 0; i < run.glyphs().getNumGlyphs(); i++) {
-          GlowAtlas.Mask mask = atlas.mask(frame.text(), run, i, 1, radius);
+          GlowAtlas.Mask mask = awaitMask(atlas, frame, run, i, 1, radius);
           assertNotNull(mask);
           assertEquals(
               "glow mask width of glyph " + i,
@@ -230,6 +237,116 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
         }
       }
     } finally {
+      g.dispose();
+      atlas.close();
+    }
+  }
+
+  @SuppressWarnings("serial")
+  public void testGlowMaskRequestsAreDeduplicatedAndClearedWithoutBlockingPaint() {
+    EditorEx editor = createColoredEditor("alpha");
+    BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    ThreadPoolExecutor executor =
+        new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(128));
+    GlowAtlas atlas = new GlowAtlas(executor);
+    try {
+      executor.execute(
+          () -> {
+            started.countDown();
+            try {
+              release.await();
+            } catch (InterruptedException exception) {
+              Thread.currentThread().interrupt();
+            }
+          });
+      assertTrue(started.await(5, TimeUnit.SECONDS));
+      TextRuns.Frame frame =
+          TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
+      TextRuns.Run run = frame.runs().getFirst();
+      assertSame(GlowAtlas.PENDING, atlas.mask(frame.text(), run, 0, 1, 6));
+      assertSame(GlowAtlas.PENDING, atlas.mask(frame.text(), run, 0, 1, 6));
+      assertEquals(1, executor.getQueue().size());
+      atlas.clear();
+      assertEquals(0, executor.getQueue().size());
+      assertFalse(atlas.hasPending());
+      assertSame(GlowAtlas.PENDING, atlas.mask(frame.text(), run, 0, 1, 6));
+      Rectangle[] repainted = new Rectangle[1];
+      JComponent component =
+          new JComponent() {
+            @Override
+            public void repaint(Rectangle region) {
+              repainted[0] = region;
+            }
+          };
+      atlas.repaintWhenReady(component, new Rectangle(0, 0, 20, 20));
+      atlas.repaintWhenReady(component, new Rectangle(10, 10, 20, 20));
+      LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(300));
+      release.countDown();
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+      while (atlas.hasPending() && System.nanoTime() < deadline)
+        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+      assertFalse(atlas.hasPending());
+      assertEquals(0, atlas.size());
+      while (repainted[0] == null && System.nanoTime() < deadline) {
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+      }
+      assertEquals(new Rectangle(0, 0, 30, 30), repainted[0]);
+      assertNotNull(awaitMask(atlas, frame, run, 0, 1, 6));
+    } catch (InterruptedException exception) {
+      Thread.currentThread().interrupt();
+      throw new AssertionError(exception);
+    } finally {
+      release.countDown();
+      atlas.close();
+      g.dispose();
+    }
+  }
+
+  public void testClearedRunningGlowJobCannotPublishStaleMask() throws InterruptedException {
+    EditorEx editor = createColoredEditor("alpha");
+    BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    CountDownLatch firstStarted = new CountDownLatch(1);
+    CountDownLatch secondStarted = new CountDownLatch(1);
+    CountDownLatch firstRelease = new CountDownLatch(1);
+    CountDownLatch secondRelease = new CountDownLatch(1);
+    AtomicInteger jobs = new AtomicInteger();
+    ThreadPoolExecutor executor =
+        new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(128)) {
+          @Override
+          protected void beforeExecute(Thread thread, Runnable task) {
+            boolean first = jobs.getAndIncrement() == 0;
+            (first ? firstStarted : secondStarted).countDown();
+            try {
+              (first ? firstRelease : secondRelease).await();
+            } catch (InterruptedException exception) {
+              Thread.currentThread().interrupt();
+            }
+          }
+        };
+    GlowAtlas atlas = new GlowAtlas(executor);
+    try {
+      TextRuns.Frame frame =
+          TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
+      TextRuns.Run run = frame.runs().getFirst();
+      assertSame(GlowAtlas.PENDING, atlas.mask(frame.text(), run, 0, 1, 6));
+      assertTrue(firstStarted.await(5, TimeUnit.SECONDS));
+      atlas.clear();
+      assertSame(GlowAtlas.PENDING, atlas.mask(frame.text(), run, 0, 1, 6));
+      firstRelease.countDown();
+      assertTrue(secondStarted.await(5, TimeUnit.SECONDS));
+      assertEquals(0, atlas.size());
+      assertTrue(atlas.hasPending());
+      secondRelease.countDown();
+      assertNotNull(awaitMask(atlas, frame, run, 0, 1, 6));
+    } finally {
+      firstRelease.countDown();
+      secondRelease.countDown();
+      atlas.close();
       g.dispose();
     }
   }
@@ -565,7 +682,7 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
       BufferedImage image =
           new BufferedImage(
               (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
-      long[] samples = new long[5];
+      long[] samples = new long[20];
       for (int i = 0; i < samples.length; i++) {
         applySettings(values -> {
           values.allSchemes = true;
@@ -579,8 +696,8 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
       Arrays.sort(samples);
       long median = samples[samples.length / 2];
       System.out.printf(
-          "[CyberpunkEffects] cold atlas full viewport @%.0fx: editor+effects %d us%n",
-          scale, median / 1000);
+          "[CyberpunkEffects] cold atlas full viewport @%.0fx p50/p95 us: %d/%d%n",
+          scale, median / 1000, samples[18] / 1000);
       assertTrue("cold paint took " + median / 1_000_000 + " ms", median < 2_000_000_000L);
     }
   }
@@ -766,8 +883,30 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
         new BufferedImage(
             (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
     paintInto(editor, image, scale);
+    GlowAtlas atlas = EditorEffectsService.getInstance().atlas();
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+    while (atlas.hasPending()) {
+      assertTrue("glow rendering timed out", System.nanoTime() < deadline);
+      LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+    }
     paintInto(editor, image, scale);
+    while (atlas.hasPending()) {
+      assertTrue("glow rendering timed out", System.nanoTime() < deadline);
+      LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+      if (!atlas.hasPending()) paintInto(editor, image, scale);
+    }
     return image;
+  }
+
+  private static GlowAtlas.Mask awaitMask(
+      GlowAtlas atlas, TextRuns.Frame frame, TextRuns.Run run, int index, double scale, int radius) {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+    GlowAtlas.Mask mask;
+    while ((mask = atlas.mask(frame.text(), run, index, scale, radius)) == GlowAtlas.PENDING) {
+      assertTrue("glow mask timed out", System.nanoTime() < deadline);
+      LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+    }
+    return mask;
   }
 
   private static void paintInto(EditorEx editor, BufferedImage image, double scale) {

@@ -14,6 +14,7 @@ import com.intellij.util.messages.MessageBusConnection;
 import java.util.HashMap;
 import java.util.Map;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.TestOnly;
 
 @Service(Service.Level.APP)
 public final class EditorEffectsService implements Disposable {
@@ -53,7 +54,12 @@ public final class EditorEffectsService implements Disposable {
   @Override
   public void dispose() {
     attached.clear();
-    atlas.clear();
+    atlas.close();
+  }
+
+  @TestOnly
+  GlowAtlas atlas() {
+    return atlas;
   }
 
   private void refresh() {
