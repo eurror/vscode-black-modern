@@ -15,6 +15,7 @@ import com.intellij.openapi.editor.markup.HighlighterLayer;
 import com.intellij.openapi.editor.markup.HighlighterTargetArea;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
 import com.intellij.openapi.editor.markup.TextAttributes;
+import java.awt.Rectangle;
 import javax.swing.JComponent;
 import org.jetbrains.annotations.NotNull;
 
@@ -25,6 +26,8 @@ final class EditorEffects implements Disposable {
   private final CustomHighlighterRenderer gradientRenderer;
   private RangeHighlighter glowHighlighter;
   private RangeHighlighter gradientHighlighter;
+  private int dirtyStart = Integer.MAX_VALUE;
+  private int dirtyEnd = Integer.MIN_VALUE;
 
   EditorEffects(EditorEx editor, EffectsSettings settings, GlowAtlas atlas) {
     this.editor = editor;
@@ -128,22 +131,45 @@ final class EditorEffects implements Disposable {
 
   private void repaintGlowBleed(int startOffset, int endOffset) {
     if (!settings.glowActive(editor)) return;
-    ApplicationManager.getApplication()
-        .invokeLater(
-            () -> {
-              Document document = editor.getDocument();
-              int length = document.getTextLength();
-              int from = Math.min(startOffset, length);
-              int to = Math.clamp(endOffset, from, length);
-              int top =
-                  editor.offsetToXY(document.getLineStartOffset(document.getLineNumber(from))).y;
-              int bottom =
-                  editor.offsetToXY(document.getLineEndOffset(document.getLineNumber(to))).y
-                      + editor.getLineHeight();
-              int padding = GlowAtlas.padding(settings.glowRadius());
-              JComponent component = editor.getContentComponent();
-              component.repaint(0, top - padding, component.getWidth(), bottom - top + 2 * padding);
-            },
-            o -> editor.isDisposed());
+    synchronized (this) {
+      boolean scheduled = dirtyStart <= dirtyEnd;
+      dirtyStart = Math.min(dirtyStart, startOffset);
+      dirtyEnd = Math.max(dirtyEnd, endOffset);
+      if (scheduled) return;
+    }
+    ApplicationManager.getApplication().invokeLater(this::flushGlowBleed, o -> editor.isDisposed());
+  }
+
+  private void flushGlowBleed() {
+    int startOffset;
+    int endOffset;
+    synchronized (this) {
+      startOffset = dirtyStart;
+      endOffset = dirtyEnd;
+      dirtyStart = Integer.MAX_VALUE;
+      dirtyEnd = Integer.MIN_VALUE;
+    }
+    Document document = editor.getDocument();
+    int length = document.getTextLength();
+    int from = Math.clamp(startOffset, 0, length);
+    int to = Math.clamp(endOffset, from, length);
+    int top = editor.visualLineToY(editor.offsetToVisualLine(lineStart(document, from), false));
+    int bottom =
+        editor.visualLineToY(editor.offsetToVisualLine(lineEnd(document, to), true))
+            + editor.getLineHeight();
+    int padding = GlowAtlas.padding(settings.glowRadius());
+    JComponent component = editor.getContentComponent();
+    Rectangle dirty =
+        new Rectangle(0, top - padding, component.getWidth(), bottom - top + 2 * padding)
+            .intersection(editor.getScrollingModel().getVisibleArea());
+    if (!dirty.isEmpty()) component.repaint(dirty);
+  }
+
+  private static int lineStart(Document document, int offset) {
+    return document.getLineStartOffset(document.getLineNumber(offset));
+  }
+
+  private static int lineEnd(Document document, int offset) {
+    return document.getLineEndOffset(document.getLineNumber(offset));
   }
 }

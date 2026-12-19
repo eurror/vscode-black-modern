@@ -16,6 +16,7 @@ import com.intellij.openapi.editor.markup.HighlighterTargetArea;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
 import com.intellij.openapi.editor.markup.TextAttributes;
 import com.intellij.testFramework.EditorTestUtil;
+import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import java.awt.Color;
 import java.awt.Font;
@@ -234,6 +235,16 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
         assertTrue("effects paint took " + effects / 1_000_000 + " ms", effects < 500_000_000L);
       }
     }
+  }
+
+  public void testHighlightingLongFileDoesNotFloodEventQueue() {
+    applySettings(values -> values.allSchemes = true);
+    String line = "val long = listOf(alpha, beta, gamma, delta, epsilon, zeta, eta, theta) // c\n";
+    createColoredEditor(line.repeat(20_000));
+    long start = System.nanoTime();
+    PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+    long elapsed = System.nanoTime() - start;
+    assertTrue("glow repaints took " + elapsed / 1_000_000 + " ms", elapsed < 500_000_000L);
   }
 
   private void assertGradientMatchesEditorLayout(boolean ligatures, AntialiasingType antialiasing) {
