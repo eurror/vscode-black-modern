@@ -175,6 +175,65 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
     assertTrue("glow painted no halo pixels", haloPixels > 1000);
   }
 
+  public void testGlowFollowsFallbackFontGlyphs() {
+    EditorEx editor = createColoredEditor("日本語");
+    Color background = editor.getBackgroundColor();
+    BufferedImage plain =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.allSchemes = true;
+              values.glowEnabled = false;
+              values.gradientEnabled = false;
+            });
+    BufferedImage glowing =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.allSchemes = true;
+              values.gradientEnabled = false;
+              values.glowRadius = 6;
+              values.glowOpacity = 100;
+            });
+    int padding = GlowAtlas.padding(6) + 1;
+    int haloPixels = 0;
+    for (int y = 0; y < plain.getHeight(); y++) {
+      for (int x = 0; x < plain.getWidth(); x++) {
+        if (plain.getRGB(x, y) == glowing.getRGB(x, y)) continue;
+        assertTrue(
+            "halo too far from text at " + x + "," + y,
+            hasInkNearby(plain, background, x, y, padding));
+        if (plain.getRGB(x, y) == (background.getRGB() | 0xFF000000)) haloPixels++;
+      }
+    }
+    assertTrue("glow painted " + haloPixels + " halo pixels", haloPixels > 300);
+
+    int radius = 6;
+    int kernelRadius = (int) Math.ceil(3 * radius / 2.0);
+    GlowAtlas atlas = new GlowAtlas();
+    BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    try {
+      TextRuns.Frame frame =
+          TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
+      for (TextRuns.Run run : frame.runs()) {
+        for (int i = 0; i < run.glyphs().getNumGlyphs(); i++) {
+          GlowAtlas.Mask mask = atlas.mask(frame.text(), run, i, 1, radius);
+          assertNotNull(mask);
+          assertEquals(
+              "glow mask width of glyph " + i,
+              run.glyphs().getGlyphOutline(i).getBounds().width,
+              mask.image().getWidth() - 2 * kernelRadius,
+              1);
+        }
+      }
+    } finally {
+      g.dispose();
+    }
+  }
+
   public void testSharedFrameIsHandedOverOnceForTheSamePaint() {
     EditorEx editor = createColoredEditor(CODE);
     BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);

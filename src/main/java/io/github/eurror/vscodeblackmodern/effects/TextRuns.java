@@ -44,7 +44,19 @@ final class TextRuns {
       float x,
       float baseline,
       GlyphVector glyphs,
-      boolean exact) {}
+      boolean exact) {
+    GlyphVector singleGlyph(CharSequence text, int index, FontRenderContext frc) {
+      int code = glyphs.getGlyphCode(index);
+      int from = start + glyphs.getGlyphCharIndex(index);
+      int to =
+          index + 1 < glyphs.getNumGlyphs() ? start + glyphs.getGlyphCharIndex(index + 1) : end;
+      if (from < to) {
+        GlyphVector fromChars = font.createGlyphVector(frc, text.subSequence(from, to).toString());
+        if (fromChars.getNumGlyphs() == 1 && fromChars.getGlyphCode(0) == code) return fromChars;
+      }
+      return font.createGlyphVector(frc, new int[] {code});
+    }
+  }
 
   record Frame(CharSequence text, int start, List<Run> runs, BitSet tokenStarts) {
     static final Frame EMPTY = new Frame("", 0, List.of(), new BitSet());

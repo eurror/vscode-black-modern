@@ -15,7 +15,7 @@ import java.awt.geom.Point2D;
 import org.jetbrains.annotations.NotNull;
 
 final class GlowRenderer implements CustomHighlighterRenderer {
-  private static final int INVISIBLE_GLYPH = 0xFFFE;
+  private static final int INVISIBLE_GLYPH = 0xFFFF;
 
   private final EffectsSettings settings;
   private final GlowAtlas atlas;
@@ -65,11 +65,11 @@ final class GlowRenderer implements CustomHighlighterRenderer {
         float margin = run.font().getSize2D() * 2;
         for (int i = 0, count = glyphs.getNumGlyphs(); i < count; i++) {
           int code = glyphs.getGlyphCode(i);
-          if (code >= INVISIBLE_GLYPH) continue;
+          if ((code | 1) == INVISIBLE_GLYPH) continue;
           Point2D position = glyphs.getGlyphPosition(i);
           double x = run.x() + position.getX();
           if (x > area.getMaxX() || x + margin < area.x) continue;
-          GlowAtlas.Mask mask = atlas.mask(run.font(), code, run.color(), scale, radius);
+          GlowAtlas.Mask mask = atlas.mask(frame.text(), run, i, scale, radius);
           if (mask == null) continue;
           double y = run.baseline() + position.getY();
           gg.drawImage(

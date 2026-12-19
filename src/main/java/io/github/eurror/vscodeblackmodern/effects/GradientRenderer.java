@@ -103,28 +103,11 @@ final class GradientRenderer implements CustomHighlighterRenderer {
       Color color = mix(run.color(), target, progress);
       if (color.getRGB() == run.color().getRGB()) continue;
       g.setColor(color);
-      GlyphVector single = singleGlyph(frame.text(), run, i, frc);
+      GlyphVector single = run.singleGlyph(frame.text(), i, frc);
       g.drawGlyphVector(single, run.x() + positions[2 * i], run.baseline() + positions[2 * i + 1]);
       painted++;
     }
     return painted;
-  }
-
-  private static GlyphVector singleGlyph(
-      CharSequence text, TextRuns.Run run, int index, FontRenderContext frc) {
-    GlyphVector glyphs = run.glyphs();
-    int code = glyphs.getGlyphCode(index);
-    int from = run.start() + glyphs.getGlyphCharIndex(index);
-    int to =
-        index + 1 < glyphs.getNumGlyphs()
-            ? run.start() + glyphs.getGlyphCharIndex(index + 1)
-            : run.end();
-    if (from < to) {
-      GlyphVector fromChars =
-          run.font().createGlyphVector(frc, text.subSequence(from, to).toString());
-      if (fromChars.getNumGlyphs() == 1 && fromChars.getGlyphCode(0) == code) return fromChars;
-    }
-    return run.font().createGlyphVector(frc, new int[] {code});
   }
 
   private static int[] wordsOf(TextRuns.Frame frame, TextRuns.Run run) {

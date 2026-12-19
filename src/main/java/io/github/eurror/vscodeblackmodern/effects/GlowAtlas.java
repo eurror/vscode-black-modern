@@ -49,14 +49,17 @@ final class GlowAtlas {
     return (int) Math.ceil(1.5 * radius) + 1;
   }
 
-  Mask mask(Font font, int glyph, Color color, double scale, int radius) {
-    GlyphShape shape = new GlyphShape(font, glyph, (int) Math.round(scale * 100), radius);
-    Key key = new Key(shape, color.getRGB() & 0xFFFFFF);
+  Mask mask(CharSequence text, TextRuns.Run run, int index, double scale, int radius) {
+    GlyphShape shape =
+        new GlyphShape(
+            run.font(), run.glyphs().getGlyphCode(index), (int) Math.round(scale * 100), radius);
+    Key key = new Key(shape, run.color().getRGB() & 0xFFFFFF);
     Mask mask = masks.get(key);
     if (mask == null) {
       Coverage coverage = coverages.get(shape);
       if (coverage == null) {
-        coverage = render(font, glyph, scale, radius);
+        coverage =
+            render(run.singleGlyph(text, index, OUTLINE_FRC).getGlyphOutline(0), scale, radius);
         coverages.put(shape, coverage);
       }
       mask = coverage == NO_COVERAGE ? NO_MASK : colorize(coverage, key.rgb());
@@ -78,8 +81,7 @@ final class GlowAtlas {
     return masks.bytes() + coverages.bytes();
   }
 
-  private static Coverage render(Font font, int glyph, double scale, int radius) {
-    Shape outline = font.createGlyphVector(OUTLINE_FRC, new int[] {glyph}).getGlyphOutline(0);
+  private static Coverage render(Shape outline, double scale, int radius) {
     Shape device = AffineTransform.getScaleInstance(scale, scale).createTransformedShape(outline);
     Rectangle bounds = device.getBounds();
     if (bounds.isEmpty()) return NO_COVERAGE;
