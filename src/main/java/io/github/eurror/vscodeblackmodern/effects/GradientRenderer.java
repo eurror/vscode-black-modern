@@ -11,6 +11,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
+import java.awt.geom.Rectangle2D;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNull;
 
@@ -54,6 +55,7 @@ final class GradientRenderer implements CustomHighlighterRenderer {
       for (TextRuns.Run run : frame.runs()) {
         double top = run.baseline() - ascent;
         if (!run.exact() || top > clip.getMaxY() || top + lineHeight < clip.y) continue;
+        if (outsideHorizontalClip(run, clip)) continue;
         Color target = shiftHue(run.color(), hueShift);
         if (target.getRGB() == run.color().getRGB()) continue;
         glyphCount += paintRun(frame, run, target, gg);
@@ -62,6 +64,16 @@ final class GradientRenderer implements CustomHighlighterRenderer {
       gg.dispose();
     }
     stats.record(startNanos, glyphCount);
+  }
+
+  private static boolean outsideHorizontalClip(TextRuns.Run run, Rectangle clip) {
+    GlyphVector glyphs = run.glyphs();
+    double margin = run.font().getSize2D() * 2;
+    double end = run.x() + glyphs.getGlyphPosition(glyphs.getNumGlyphs()).getX();
+    if (run.x() <= clip.getMaxX() + margin && end >= clip.x - margin) return false;
+    Rectangle2D bounds = glyphs.getVisualBounds();
+    return run.x() + bounds.getMaxX() < clip.x - 2
+        || run.x() + bounds.getMinX() > clip.getMaxX() + 2;
   }
 
   static Color shiftHue(Color color, int degrees) {

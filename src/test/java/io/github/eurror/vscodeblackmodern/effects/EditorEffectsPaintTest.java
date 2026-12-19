@@ -355,7 +355,7 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
     int lineHeight = editor.getLineHeight();
     editor.getContentComponent().setSize(WIDTH, 2000 * lineHeight);
     for (double scale : new double[] {1, 2}) {
-      long plain =
+      long[] plain =
           scrollingPaintNanos(
               editor,
               scale,
@@ -364,7 +364,7 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
                 values.glowEnabled = false;
                 values.gradientEnabled = false;
               });
-      long glow =
+      long[] glow =
           scrollingPaintNanos(
               editor,
               scale,
@@ -372,14 +372,73 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
                 values.allSchemes = true;
                 values.gradientEnabled = false;
               });
+      long[] effects = scrollingPaintNanos(editor, scale, values -> values.allSchemes = true);
       System.out.printf(
-          "[CyberpunkEffects] scrolling 3 lines/frame @%.0fx: editor %d us, +glow %d us per"
-              + " frame%n",
-          scale, plain / 1000, glow / 1000);
+          "[CyberpunkEffects] scrolling 3 lines/frame @%.0fx p50/p95 us:"
+              + " editor %d/%d, glow %d/%d, effects %d/%d%n",
+          scale,
+          plain[0] / 1000,
+          plain[1] / 1000,
+          glow[0] / 1000,
+          glow[1] / 1000,
+          effects[0] / 1000,
+          effects[1] / 1000);
     }
   }
 
-  private static long scrollingPaintNanos(
+  public void testLongLinePaintCostIsReported() {
+    EditorEx editor = createColoredEditor("alphaBeta gammaDelta epsilonZeta ".repeat(300));
+    editor.getContentComponent().setSize(200_000, HEIGHT);
+    applySettings(
+        values -> {
+          values.allSchemes = true;
+          values.glowEnabled = false;
+        });
+    BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+    Rectangle clip = new Rectangle(0, 0, WIDTH, HEIGHT);
+    for (int i = 0; i < 10; i++) paintInto(editor, image, 1, clip);
+    long[] samples = new long[40];
+    for (int i = 0; i < samples.length; i++) {
+      long start = System.nanoTime();
+      paintInto(editor, image, 1, clip);
+      samples[i] = System.nanoTime() - start;
+    }
+    Arrays.sort(samples);
+    System.out.printf(
+        "[CyberpunkEffects] long line gradient p50/p95 us: %d/%d%n",
+        samples[20] / 1000, samples[37] / 1000);
+  }
+
+  public void testGradientPartialRepaintMatchesFullRepaintOnLongLine() {
+    EditorEx editor = createColoredEditor("alphaBeta gammaDelta epsilonZeta ".repeat(300));
+    editor.getContentComponent().setSize(200_000, HEIGHT);
+    applySettings(
+        values -> {
+          values.allSchemes = true;
+          values.glowEnabled = false;
+        });
+    Rectangle clip = new Rectangle(250, 0, 400, HEIGHT);
+    for (double scale : new double[] {1, 2}) {
+      BufferedImage full =
+          new BufferedImage(
+              (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
+      BufferedImage partial =
+          new BufferedImage(
+              (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
+      paintInto(editor, full, scale);
+      paintInto(editor, partial, scale, clip);
+      for (int y = 0; y < full.getHeight(); y++) {
+        for (int x = (int) (clip.x * scale) + 2;
+            x < (int) (clip.getMaxX() * scale) - 2;
+            x++) {
+          assertEquals(
+              "partial repaint at " + x + "," + y, full.getRGB(x, y), partial.getRGB(x, y));
+        }
+      }
+    }
+  }
+
+  private static long[] scrollingPaintNanos(
       EditorEx editor, double scale, Consumer<EffectsSettings.Values> customizer) {
     applySettings(customizer);
     BufferedImage image =
@@ -387,7 +446,7 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
             (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
     int lineHeight = editor.getLineHeight();
     int frames = 400;
-    long total = 0;
+    long[] samples = new long[frames - 20];
     for (int frame = 0; frame < frames; frame++) {
       int top = frame * 3 * lineHeight;
       Graphics2D g = image.createGraphics();
@@ -397,12 +456,16 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
         g.setClip(0, top, WIDTH, HEIGHT);
         long start = System.nanoTime();
         editor.getContentComponent().paint(g);
-        total += System.nanoTime() - start;
+        long elapsed = System.nanoTime() - start;
+        if (frame >= 20) samples[frame - 20] = elapsed;
       } finally {
         g.dispose();
       }
     }
-    return total / frames;
+    Arrays.sort(samples);
+    return new long[] {
+      samples[samples.length / 2], samples[(int) Math.ceil(samples.length * 0.95) - 1]
+    };
   }
 
   public void testCollectCostIsReported() {
