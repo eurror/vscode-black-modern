@@ -6,7 +6,7 @@
   <vendor url="https://github.com/eurror">Evr Olzhobai</vendor>
 
   <description>
-    VSCode Dark Modern Islands themes with black, pastel, noir, Cyberpunk, Christmas, and Christmas Night palettes. Christmas Night adds accessible syntax colors and optional token-aware glow and gradient effects. Licensed under the BSD 2-Clause License.
+    VSCode Dark Modern Islands themes with black, noir, Christmas Night palettes. Christmas Night adds accessible syntax colors and optional token-aware glow and gradient effects. Licensed under the BSD 2-Clause License.
   </description>
 
   <change-notes>Added the Christmas Night editor and Islands themes, token-specific color effects, and gradient presets; preserved Cyberpunk effects</change-notes>
@@ -24,22 +24,6 @@
     <themeProvider
         id="f2d2d31d-9b11-4a7f-a3ec-86be5d5db2a2"
         path="/theme/black/vscode_black_islands.theme.json"/>
-
-    <themeProvider
-        id="53182d4b-f3f7-4b14-9aab-ed88c0a06f71"
-        path="/theme/pastel/vscode_pastel_islands.theme.json"/>
-
-    <themeProvider
-        id="284c2bce-44a1-4eb2-a4a6-1db064769f1f"
-        path="/theme/noir/vscode_noir_city_islands.theme.json"/>
-
-    <themeProvider
-        id="e06e83ca-9f5a-4e22-ba12-dda86b4696a5"
-        path="/theme/cyberpunk/vscode_cyberpunk_islands.theme.json"/>
-
-    <themeProvider
-        id="1c77d3a6-6e4c-45a8-9a5e-7e6c1b2f8d40"
-        path="/theme/christmas/vscode_christmas_islands.theme.json"/>
 
     <themeProvider
         id="aa9cb4cb-04ad-4bfc-a0f6-4b20aa411a77"
