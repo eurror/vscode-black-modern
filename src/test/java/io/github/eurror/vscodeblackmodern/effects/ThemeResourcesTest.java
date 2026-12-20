@@ -2,10 +2,12 @@ package io.github.eurror.vscodeblackmodern.effects;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.eurror.vscodeblackmodern.settings.EffectsConfigurable;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.ResourceBundle;
 import java.util.Set;
 import javax.xml.parsers.DocumentBuilderFactory;
 import junit.framework.TestCase;
@@ -13,6 +15,20 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 public class ThemeResourcesTest extends TestCase {
+  public void testEffectsConfigurableDisplayNameUsesResourceBundle() throws Exception {
+    Element plugin =
+        DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(getClass().getResourceAsStream("/META-INF/plugin.xml"))
+            .getDocumentElement();
+    Element configurable =
+        (Element) plugin.getElementsByTagName("applicationConfigurable").item(0);
+    ResourceBundle bundle = ResourceBundle.getBundle(configurable.getAttribute("bundle"));
+    String displayName = bundle.getString(configurable.getAttribute("key"));
+    assertEquals("VSCode Editor Effects", displayName);
+    assertEquals(displayName, new EffectsConfigurable().getDisplayName());
+  }
+
   public void testRainyNoirUiAndSyntaxPaletteMatchTheSpecification() throws Exception {
     String plugin = resource("/META-INF/plugin.xml");
     assertTrue(plugin.contains("<bundledColorScheme id=\"Rainy Noir\""));

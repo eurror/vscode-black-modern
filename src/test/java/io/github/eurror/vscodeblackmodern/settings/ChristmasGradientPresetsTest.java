@@ -1,4 +1,4 @@
-package io.github.eurror.vscodeblackmodern.effects;
+package io.github.eurror.vscodeblackmodern.settings;
 
 import java.awt.Color;
 import java.util.List;
@@ -16,7 +16,9 @@ public class ChristmasGradientPresetsTest extends TestCase {
 
   public void testStopsHaveRequiredContrastAndNoPureWhite() {
     int background = 0x0E1A15;
-    for (ChristmasGradientPresets.Preset preset : ChristmasGradientPresets.all()) {
+    for (String name : ChristmasGradientPresets.names()) {
+      if (ChristmasGradientPresets.DEFAULT.equals(name)) continue;
+      ChristmasGradientPresets.Preset preset = ChristmasGradientPresets.get(name);
       for (Color stop : preset.stops()) {
         assertFalse(preset.name() + " uses pure white", Color.WHITE.equals(stop));
         assertTrue(

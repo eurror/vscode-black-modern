@@ -1,5 +1,6 @@
-package io.github.eurror.vscodeblackmodern.effects;
+package io.github.eurror.vscodeblackmodern.settings;
 
+import com.intellij.DynamicBundle;
 import com.intellij.openapi.options.Configurable;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
@@ -13,7 +14,10 @@ import javax.swing.SpinnerNumberModel;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 
-final class EffectsConfigurable implements Configurable {
+public final class EffectsConfigurable implements Configurable {
+  private static final DynamicBundle BUNDLE =
+      new DynamicBundle(EffectsConfigurable.class, "messages.EffectsBundle");
+
   private JBCheckBox glowEnabled;
   private JSpinner glowRadius;
   private JSpinner glowOpacity;
@@ -26,7 +30,7 @@ final class EffectsConfigurable implements Configurable {
 
   @Override
   public @Nls String getDisplayName() {
-    return "VSCode Editor Effects";
+    return BUNDLE.getMessage("settings.effects.display.name");
   }
 
   @Override

@@ -37,15 +37,16 @@
     <applicationConfigurable
         parentId="appearance"
         id="io.github.eurror.vscodeblackmodern.effects"
-        instance="io.github.eurror.vscodeblackmodern.effects.EffectsConfigurable"
-        displayName="VSCode Editor Effects"/>
-    <editorFactoryListener implementation="io.github.eurror.vscodeblackmodern.effects.EditorEffectsListener"/>
+        instance="io.github.eurror.vscodeblackmodern.settings.EffectsConfigurable"
+        bundle="messages.EffectsBundle"
+        key="settings.effects.display.name"/>
+    <editorFactoryListener implementation="io.github.eurror.vscodeblackmodern.integration.EditorEffectsListener"/>
 
   </extensions>
 
   <applicationListeners>
     <listener
-        class="io.github.eurror.vscodeblackmodern.effects.EffectsPluginListener"
+        class="io.github.eurror.vscodeblackmodern.integration.EffectsPluginListener"
         topic="com.intellij.ide.plugins.DynamicPluginListener"/>
   </applicationListeners>
 </idea-plugin>

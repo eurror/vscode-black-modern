@@ -1,4 +1,4 @@
-package io.github.eurror.vscodeblackmodern.effects;
+package io.github.eurror.vscodeblackmodern.settings;
 
 import java.awt.Color;
 import java.awt.LinearGradientPaint;
@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import javax.swing.JPanel;
 
-final class ChristmasGradientPresets {
+public final class ChristmasGradientPresets {
   enum Token {
     KEYWORD,
     FUNCTION,
@@ -48,13 +48,9 @@ final class ChristmasGradientPresets {
           0x8ECAE6, new Color(0x8E, 0xCA, 0xE6, 0x59),
           0xFFB347, new Color(0xFF, 0xB3, 0x47, 0x4D),
           0xFF8FA3, new Color(0xFF, 0x8F, 0xA3, 0x4D));
-  static final String DEFAULT = "Christmas";
+  public static final String DEFAULT = "Christmas";
 
   private ChristmasGradientPresets() {}
-
-  static List<Preset> all() {
-    return PRESETS;
-  }
 
   static List<String> names() {
     List<String> names = new ArrayList<>();
@@ -74,7 +70,7 @@ final class ChristmasGradientPresets {
         .orElseThrow(() -> new IllegalArgumentException("Unknown Christmas gradient: " + name));
   }
 
-  static List<Color> stopsFor(String name, Color syntaxColor) {
+  public static List<Color> stopsFor(String name, Color syntaxColor) {
     Token token = COLOR_TOKENS.get(syntaxColor.getRGB() & 0xFFFFFF);
     if (token == null) return null;
     if (DEFAULT.equals(name)) {
@@ -93,7 +89,7 @@ final class ChristmasGradientPresets {
     return preset.token() == token ? preset.stops() : null;
   }
 
-  static Color glowColor(Color syntaxColor) {
+  public static Color glowColor(Color syntaxColor) {
     return GLOW_COLORS.get(syntaxColor.getRGB() & 0xFFFFFF);
   }
 

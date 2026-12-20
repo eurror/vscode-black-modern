@@ -1,5 +1,6 @@
 package io.github.eurror.vscodeblackmodern.effects;
 
+import io.github.eurror.vscodeblackmodern.settings.EffectsSettings;
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.codeInsight.daemon.impl.HighlightInfoType;
 import com.intellij.ide.ui.AntialiasingType;
@@ -300,6 +301,62 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
     BufferedImage enabled = paintWith(editor, 1, values -> {});
     assertEquals(
         "warning range received Rainy Noir gradient or glow", 0, countDifferent(baseline, enabled));
+  }
+
+  public void testNeonGlowAndGradientRespectSemanticDiagnostics() {
+    String text = "keyword" + " ".repeat(20) + "warning" + " ".repeat(20) + "error";
+    EditorEx editor = createEditor(text, EditorKind.MAIN_EDITOR);
+    EditorColorsScheme neon =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    neon.setName(EffectsSettings.NEON_OVERDRIVE_SCHEME);
+    editor.setColorsScheme(neon);
+    editor.setBackgroundColor(new Color(0x0D0B1A));
+    editor.getSettings().setCaretRowShown(false);
+    editor.getComponent().setSize(WIDTH, HEIGHT);
+    editor.getContentComponent().setSize(WIDTH, HEIGHT);
+    addTokenColor(editor, 0, 7, new Color(0xFF2E97));
+    addTokenColor(editor, 27, 34, new Color(0xFF2E97));
+    addTokenColor(editor, 54, 59, new Color(0xE4E1F5));
+    for (HighlightInfoType type : List.of(HighlightInfoType.WARNING, HighlightInfoType.ERROR)) {
+      int start = type == HighlightInfoType.WARNING ? 27 : 54;
+      int end = type == HighlightInfoType.WARNING ? 34 : 59;
+      RangeHighlighter highlighter =
+          editor
+              .getMarkupModel()
+              .addRangeHighlighter(
+                  null, start, end, HighlighterLayer.ERROR, HighlighterTargetArea.EXACT_RANGE);
+      highlighter.setErrorStripeTooltip(
+          HighlightInfo.newHighlightInfo(type).range(start, end).createUnconditionally());
+    }
+
+    BufferedImage baseline =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = false;
+            });
+    BufferedImage gradient =
+        paintWith(editor, 1, values -> values.glowEnabled = false);
+    BufferedImage glow =
+        paintWith(editor, 1, values -> values.gradientEnabled = false);
+    int warningStart =
+        editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 27)).x;
+    int warningEnd =
+        editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 34)).x;
+    int errorStart =
+        editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 54)).x;
+    int errorEnd =
+        editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 59)).x;
+    Rectangle warning = new Rectangle(warningStart, 0, warningEnd - warningStart, HEIGHT);
+    Rectangle error = new Rectangle(errorStart, 0, errorEnd - errorStart, HEIGHT);
+    assertTrue(countDifferent(baseline, gradient, new Rectangle(0, 0, warningStart, HEIGHT)) > 20);
+    assertTrue(countDifferent(baseline, glow, new Rectangle(0, 0, warningStart, HEIGHT)) > 20);
+    assertEquals(0, countDifferent(baseline, gradient, warning));
+    assertEquals(0, countDifferent(baseline, glow, warning));
+    assertEquals(0, countDifferent(baseline, gradient, error));
+    assertTrue(countDifferent(baseline, glow, error) > 20);
   }
 
   public void testChristmasNightGradientOnlyRepaintsMappedSyntaxColors() {

@@ -1,5 +1,6 @@
 package io.github.eurror.vscodeblackmodern.effects;
 
+import io.github.eurror.vscodeblackmodern.settings.EffectsSettings;
 import junit.framework.TestCase;
 
 public class EditorEffectsInvalidationTest extends TestCase {

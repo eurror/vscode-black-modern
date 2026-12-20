@@ -5,6 +5,10 @@ import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.markup.CustomHighlighterOrder;
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
+import io.github.eurror.vscodeblackmodern.effects.palette.NeonOverdriveEffects;
+import io.github.eurror.vscodeblackmodern.effects.palette.RainyNoirEffects;
+import io.github.eurror.vscodeblackmodern.settings.ChristmasGradientPresets;
+import io.github.eurror.vscodeblackmodern.settings.EffectsSettings;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics;
@@ -163,8 +167,10 @@ final class GradientRenderer implements CustomHighlighterRenderer {
       float progress = (float) Math.clamp((positions[2 * i] - wordStart[word]) / width, 0, 1);
       List<Color> glyphStops =
           neonOverdrive
-              ? neonStops(frame, run, i)
-              : rainyNoir ? rainyStops(frame, run, i) : stops;
+              ? NeonOverdriveEffects.stopsFor(SemanticResolver.at(frame, run, i, true))
+              : rainyNoir
+                  ? RainyNoirEffects.stopsFor(SemanticResolver.at(frame, run, i, false))
+                  : stops;
       if (glyphStops == null) continue;
       Color color = mix(glyphStops, progress, run.color().getAlpha());
       if (color.getRGB() == run.color().getRGB()) continue;
@@ -175,25 +181,6 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     }
 
     return painted;
-  }
-
-  private static List<Color> rainyStops(TextRuns.Frame frame, TextRuns.Run run, int glyphIndex) {
-    int offset = run.start() + run.glyphs().getGlyphCharIndex(glyphIndex);
-    if (frame.isDiagnosticError(offset))
-      return RainyNoirEffects.stopsFor(RainyNoirEffects.Semantic.ERROR);
-    if (frame.isDiagnosticWarning(offset)) return null;
-    RainyNoirEffects.Semantic semantic = RainyNoirEffects.semanticForColor(run.color());
-    return semantic == null ? null : RainyNoirEffects.stopsFor(semantic);
-  }
-
-  private static List<Color> neonStops(TextRuns.Frame frame, TextRuns.Run run, int glyphIndex) {
-    int offset = run.start() + run.glyphs().getGlyphCharIndex(glyphIndex);
-    if (frame.isDiagnosticError(offset))
-      return NeonOverdriveEffects.stopsFor(NeonOverdriveEffects.Semantic.ERROR);
-    if (frame.isDiagnosticWarning(offset)) return null;
-    NeonOverdriveEffects.Semantic semantic =
-        NeonOverdriveEffects.semanticForColor(run.color());
-    return semantic == null ? null : NeonOverdriveEffects.stopsFor(semantic);
   }
 
   private GlyphVector singleGlyph(

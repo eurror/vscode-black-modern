@@ -4,6 +4,11 @@ import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
+import io.github.eurror.vscodeblackmodern.effects.palette.NeonOverdriveEffects;
+import io.github.eurror.vscodeblackmodern.effects.palette.RainyNoirEffects;
+import io.github.eurror.vscodeblackmodern.effects.palette.TokenSemantic;
+import io.github.eurror.vscodeblackmodern.settings.ChristmasGradientPresets;
+import io.github.eurror.vscodeblackmodern.settings.EffectsSettings;
 import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics;
@@ -91,17 +96,22 @@ final class GlowRenderer implements CustomHighlighterRenderer {
         float margin = run.font().getSize2D() * 2;
         boolean runPending = false;
         int i = 0;
-        if (neonOverdrive) {
+        if (neonOverdrive || rainyNoir) {
           while (i < count) {
             if (!inks(frame.text(), run, codes, i)) {
               i++;
               continue;
             }
-            NeonOverdriveEffects.Semantic semantic = neonSemantic(frame, run, i);
-            Color neonGlow =
-                NeonOverdriveEffects.glowColor(semantic, settings.gradientActive(editor));
-            int neonRadius = NeonOverdriveEffects.glowRadius(semantic);
-            if (neonGlow == null || neonRadius <= 0) {
+            TokenSemantic semantic = SemanticResolver.at(frame, run, i, neonOverdrive);
+            Color semanticGlow =
+                neonOverdrive
+                    ? NeonOverdriveEffects.glowColor(semantic, settings.gradientActive(editor))
+                    : RainyNoirEffects.glowColor(semantic, settings.gradientActive(editor));
+            int semanticRadius =
+                neonOverdrive
+                    ? NeonOverdriveEffects.glowRadius(semantic)
+                    : RainyNoirEffects.glowRadius(semantic);
+            if (semanticGlow == null || semanticRadius <= 0) {
               i++;
               continue;
             }
@@ -109,11 +119,11 @@ final class GlowRenderer implements CustomHighlighterRenderer {
             while (i < count
                 && i - from < MAX_WORD_GLYPHS
                 && inks(frame.text(), run, codes, i)
-                && neonSemantic(frame, run, i) == semantic) i++;
+                && SemanticResolver.at(frame, run, i, neonOverdrive) == semantic) i++;
             double left = run.x() + positions[2 * from];
             double right = run.x() + positions[2 * i];
             if (left > area.getMaxX() + margin || right + margin < area.x) continue;
-            GlowAtlas.Mask mask = atlas.word(frame.text(), run, from, i, scale, neonRadius);
+            GlowAtlas.Mask mask = atlas.word(frame.text(), run, from, i, scale, semanticRadius);
             if (mask == GlowAtlas.PENDING) {
               runPending = true;
               continue;
@@ -121,52 +131,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
             if (mask == null) continue;
             double top = run.baseline() + positions[2 * from + 1];
             gg.drawImage(
-                tinted(mask.image(), neonGlow),
-                (int) Math.round(left * scale) + mask.dx(),
-                (int) Math.round(top * scale) + mask.dy(),
-                null);
-            drawn++;
-          }
-          if (runPending && pending != clip) {
-            if (++pendingRuns > MAX_PENDING_RUN_BOUNDS || count > MAX_PENDING_RUN_GLYPHS) {
-              pending = clip;
-              continue;
-            }
-            Rectangle dirty = pendingBounds(run, clip, padding, scale);
-            if (!dirty.isEmpty()) pending = pending == null ? dirty : pending.union(dirty);
-          }
-          continue;
-        }
-        if (rainyNoir) {
-          while (i < count) {
-            if (!inks(frame.text(), run, codes, i)) {
-              i++;
-              continue;
-            }
-            RainyNoirEffects.Semantic semantic = rainySemantic(frame, run, i);
-            Color rainyGlow = RainyNoirEffects.glowColor(semantic, settings.gradientActive(editor));
-            int rainyRadius = RainyNoirEffects.glowRadius(semantic);
-            if (rainyGlow == null || rainyRadius <= 0) {
-              i++;
-              continue;
-            }
-            int from = i;
-            while (i < count
-                && i - from < MAX_WORD_GLYPHS
-                && inks(frame.text(), run, codes, i)
-                && rainySemantic(frame, run, i) == semantic) i++;
-            double left = run.x() + positions[2 * from];
-            double right = run.x() + positions[2 * i];
-            if (left > area.getMaxX() + margin || right + margin < area.x) continue;
-            GlowAtlas.Mask mask = atlas.word(frame.text(), run, from, i, scale, rainyRadius);
-            if (mask == GlowAtlas.PENDING) {
-              runPending = true;
-              continue;
-            }
-            if (mask == null) continue;
-            double top = run.baseline() + positions[2 * from + 1];
-            gg.drawImage(
-                tinted(mask.image(), rainyGlow),
+                tinted(mask.image(), semanticGlow),
                 (int) Math.round(left * scale) + mask.dx(),
                 (int) Math.round(top * scale) + mask.dy(),
                 null);
@@ -222,22 +187,6 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     }
     if (pending != null) atlas.repaintWhenReady(editor.getContentComponent(), pending);
     stats.record(startNanos, drawn);
-  }
-
-  private static RainyNoirEffects.Semantic rainySemantic(
-      TextRuns.Frame frame, TextRuns.Run run, int glyphIndex) {
-    int offset = run.start() + run.glyphs().getGlyphCharIndex(glyphIndex);
-    if (frame.isDiagnosticError(offset)) return RainyNoirEffects.Semantic.ERROR;
-    if (frame.isDiagnosticWarning(offset)) return null;
-    return RainyNoirEffects.semanticForColor(run.color());
-  }
-
-  private static NeonOverdriveEffects.Semantic neonSemantic(
-      TextRuns.Frame frame, TextRuns.Run run, int glyphIndex) {
-    int offset = run.start() + run.glyphs().getGlyphCharIndex(glyphIndex);
-    if (frame.isDiagnosticError(offset)) return NeonOverdriveEffects.Semantic.ERROR;
-    if (frame.isDiagnosticWarning(offset)) return NeonOverdriveEffects.Semantic.WARNING;
-    return NeonOverdriveEffects.semanticForColor(run.color());
   }
 
   private Color christmasGlowColor(Editor editor, Color syntaxColor) {

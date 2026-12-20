@@ -19,20 +19,6 @@ import java.util.function.Predicate;
 final class RainyDiagnosticRanges {
   private RainyDiagnosticRanges() {}
 
-  static boolean isError(RangeHighlighter highlighter) {
-    return matchingInfo(highlighter, info -> HighlightSeverity.ERROR.equals(info.getSeverity()))
-        != null;
-  }
-
-  static boolean isWarning(RangeHighlighter highlighter) {
-    return matchingInfo(
-            highlighter,
-            info ->
-                HighlightSeverity.WARNING.equals(info.getSeverity())
-                    || HighlightSeverity.WEAK_WARNING.equals(info.getSeverity()))
-        != null;
-  }
-
   static boolean hasSemanticInfo(RangeHighlighter highlighter) {
     return highlighter != null && HighlightInfo.fromRangeHighlighter(highlighter) != null;
   }

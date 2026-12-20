@@ -1,4 +1,4 @@
-package io.github.eurror.vscodeblackmodern.effects;
+package io.github.eurror.vscodeblackmodern.settings;
 
 import com.intellij.ide.PowerSaveMode;
 import com.intellij.openapi.application.ApplicationManager;
@@ -28,7 +28,7 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
       new Topic<>(Listener.class, Topic.BroadcastDirection.NONE);
 
   static final int MIN_RADIUS = 1;
-  static final int MAX_RADIUS = 24;
+  public static final int MAX_RADIUS = 24;
   static final int MAX_HUE_SHIFT = 180;
 
   public interface Listener {
@@ -108,11 +108,11 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
   }
 
   @NotNull
-  Values snapshot() {
+  public Values snapshot() {
     return values.copy();
   }
 
-  void update(@NotNull Values newValues) {
+  public void update(@NotNull Values newValues) {
     Values normalized = newValues.normalized();
     if (normalized.equals(values)) return;
     values = normalized;
@@ -122,13 +122,13 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
         .effectsSettingsChanged();
   }
 
-  boolean glowActive(@NotNull Editor editor) {
+  public boolean glowActive(@NotNull Editor editor) {
     return values.glowEnabled
         && (values.glowOpacity > 0 || rainyNoir(editor) || neonOverdrive(editor))
         && appliesTo(editor);
   }
 
-  boolean gradientActive(@NotNull Editor editor) {
+  public boolean gradientActive(@NotNull Editor editor) {
     return values.gradientEnabled
         && (values.gradientHueShift != 0
             || christmasNight(editor)
@@ -137,32 +137,32 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
         && appliesTo(editor);
   }
 
-  boolean christmasNightActive(@NotNull Editor editor) {
+  public boolean christmasNightActive(@NotNull Editor editor) {
     return appliesTo(editor) && christmasNight(editor);
   }
 
-  boolean rainyNoirActive(@NotNull Editor editor) {
+  public boolean rainyNoirActive(@NotNull Editor editor) {
     return appliesTo(editor) && rainyNoir(editor);
   }
 
-  boolean neonOverdriveActive(@NotNull Editor editor) {
+  public boolean neonOverdriveActive(@NotNull Editor editor) {
     return appliesTo(editor) && neonOverdrive(editor);
   }
 
-  int glowRadius() {
+  public int glowRadius() {
     return values.glowRadius;
   }
 
-  float glowOpacity() {
+  public float glowOpacity() {
     return values.glowOpacity / 100f;
   }
 
-  int gradientHueShift() {
+  public int gradientHueShift() {
     return values.gradientHueShift;
   }
 
   @NotNull
-  String gradientPreset() {
+  public String gradientPreset() {
     return values.gradientPreset;
   }
 
