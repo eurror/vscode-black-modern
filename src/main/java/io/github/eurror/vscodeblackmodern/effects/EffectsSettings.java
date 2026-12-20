@@ -22,6 +22,7 @@ import org.jetbrains.annotations.NotNull;
 public final class EffectsSettings implements PersistentStateComponent<EffectsSettings.Values> {
   public static final String CYBERPUNK_SCHEME = "VSCode Cyberpunk";
   public static final String CHRISTMAS_NIGHT_SCHEME = "Christmas Night";
+  public static final String RAINY_NOIR_SCHEME = "Rainy Noir";
   public static final Topic<Listener> TOPIC =
       new Topic<>(Listener.class, Topic.BroadcastDirection.NONE);
 
@@ -121,17 +122,21 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
   }
 
   boolean glowActive(@NotNull Editor editor) {
-    return values.glowEnabled && values.glowOpacity > 0 && appliesTo(editor);
+    return values.glowEnabled && (values.glowOpacity > 0 || rainyNoir(editor)) && appliesTo(editor);
   }
 
   boolean gradientActive(@NotNull Editor editor) {
     return values.gradientEnabled
-        && (values.gradientHueShift != 0 || christmasNight(editor))
+        && (values.gradientHueShift != 0 || christmasNight(editor) || rainyNoir(editor))
         && appliesTo(editor);
   }
 
   boolean christmasNightActive(@NotNull Editor editor) {
     return appliesTo(editor) && christmasNight(editor);
+  }
+
+  boolean rainyNoirActive(@NotNull Editor editor) {
+    return appliesTo(editor) && rainyNoir(editor);
   }
 
   int glowRadius() {
@@ -146,7 +151,8 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
     return values.gradientHueShift;
   }
 
-  @NotNull String gradientPreset() {
+  @NotNull
+  String gradientPreset() {
     return values.gradientPreset;
   }
 
@@ -155,10 +161,16 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
     if (values.allSchemes) return true;
     EditorColorsScheme scheme = editor.getColorsScheme();
     String name = Scheme.getBaseName(scheme.getName());
-    return CYBERPUNK_SCHEME.equals(name) || CHRISTMAS_NIGHT_SCHEME.equals(name);
+    return CYBERPUNK_SCHEME.equals(name)
+        || CHRISTMAS_NIGHT_SCHEME.equals(name)
+        || RAINY_NOIR_SCHEME.equals(name);
   }
 
   private static boolean christmasNight(@NotNull Editor editor) {
     return CHRISTMAS_NIGHT_SCHEME.equals(Scheme.getBaseName(editor.getColorsScheme().getName()));
+  }
+
+  private static boolean rainyNoir(@NotNull Editor editor) {
+    return RAINY_NOIR_SCHEME.equals(Scheme.getBaseName(editor.getColorsScheme().getName()));
   }
 }

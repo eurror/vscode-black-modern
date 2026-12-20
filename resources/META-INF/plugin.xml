@@ -6,10 +6,10 @@
   <vendor url="https://github.com/eurror">Evr Olzhobai</vendor>
 
   <description>
-    VSCode Dark Modern Islands themes with black, noir, Christmas Night palettes. Christmas Night adds accessible syntax colors and optional token-aware glow and gradient effects. Licensed under the BSD 2-Clause License.
+    VSCode Dark Modern Islands themes with black, noir, Christmas Night, and Rainy Noir palettes. Rainy Noir adds a low-glare editor palette with semantic token gradients, selective glow, and diagnostic-only error effects; Christmas Night and Cyberpunk effects remain available. Licensed under the BSD 2-Clause License.
   </description>
 
-  <change-notes>Added the Christmas Night editor and Islands themes, token-specific color effects, and gradient presets; preserved Cyberpunk effects</change-notes>
+  <change-notes>Added Rainy Noir, diagnostic-scoped error effects, and Rainy Noir semantic gradients; preserved Christmas Night and Cyberpunk effects</change-notes>
 
   <depends>com.intellij.modules.platform</depends>
 
@@ -20,6 +20,7 @@
     <bundledColorScheme id="VSCode Cyberpunk" path="/theme/cyberpunk/vscode_cyberpunk.xml"/>
     <bundledColorScheme id="VSCode Christmas" path="/theme/christmas/vscode_christmas.xml"/>
     <bundledColorScheme id="Christmas Night" path="/theme/christmas/vscode_christmas_night.xml"/>
+    <bundledColorScheme id="Rainy Noir" path="/theme/rainy-noir/vscode_rainy_noir.xml"/>
 
     <themeProvider
         id="f2d2d31d-9b11-4a7f-a3ec-86be5d5db2a2"
@@ -28,6 +29,10 @@
     <themeProvider
         id="aa9cb4cb-04ad-4bfc-a0f6-4b20aa411a77"
         path="/theme/christmas/vscode_christmas_night_islands.theme.json"/>
+
+    <themeProvider
+        id="14976e99-a232-4cec-813c-7185b8f1ba01"
+        path="/theme/rainy-noir/vscode_rainy_noir_islands.theme.json"/>
 
     <applicationConfigurable
         parentId="appearance"

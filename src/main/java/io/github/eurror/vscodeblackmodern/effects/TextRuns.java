@@ -18,6 +18,7 @@ import com.intellij.openapi.editor.impl.ComplementaryFontsRegistry;
 import com.intellij.openapi.editor.markup.HighlighterLayer;
 import com.intellij.openapi.editor.markup.HighlighterTargetArea;
 import com.intellij.openapi.editor.markup.TextAttributes;
+import com.intellij.openapi.util.TextRange;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Point;
@@ -69,8 +70,15 @@ final class TextRuns {
   private record TokenRange(int start, int end, BitSet tokenStarts) {}
 
   record Frame(
-      CharSequence text, int start, List<Run> runs, BitSet tokenStarts, List<TokenRange> ranges) {
-    static final Frame EMPTY = new Frame("", 0, List.of(), new BitSet(), List.of());
+      CharSequence text,
+      int start,
+      List<Run> runs,
+      BitSet tokenStarts,
+      List<TokenRange> ranges,
+      List<TextRange> diagnosticErrors,
+      List<TextRange> diagnosticWarnings) {
+    static final Frame EMPTY =
+        new Frame("", 0, List.of(), new BitSet(), List.of(), List.of(), List.of());
 
     boolean isTokenStart(int offset) {
       if (ranges.isEmpty()) return tokenStarts.get(offset - start);
@@ -82,6 +90,27 @@ final class TextRuns {
         if (offset < range.start()) high = mid - 1;
         else if (offset >= range.end()) low = mid + 1;
         else return range.tokenStarts().get(offset - range.start());
+      }
+      return false;
+    }
+
+    boolean isDiagnosticError(int offset) {
+      return contains(diagnosticErrors, offset);
+    }
+
+    boolean isDiagnosticWarning(int offset) {
+      return contains(diagnosticWarnings, offset);
+    }
+
+    private static boolean contains(List<TextRange> ranges, int offset) {
+      int low = 0;
+      int high = ranges.size() - 1;
+      while (low <= high) {
+        int mid = (low + high) >>> 1;
+        TextRange range = ranges.get(mid);
+        if (offset < range.getStartOffset()) high = mid - 1;
+        else if (offset >= range.getEndOffset()) low = mid + 1;
+        else return true;
       }
       return false;
     }
@@ -118,15 +147,23 @@ final class TextRuns {
   private final BitSet layoutBreaks;
   private final FontPreferences fontPreferences;
   private final FontRenderContext frc;
+  private final boolean rainyNoir;
   private final Font[][] asciiFonts = new Font[4][];
   private final Map<Integer, Font> otherFonts = new HashMap<>();
 
-  private TextRuns(EditorEx editor, CharSequence text, int start, int end, FontRenderContext frc) {
+  private TextRuns(
+      EditorEx editor,
+      CharSequence text,
+      int start,
+      int end,
+      FontRenderContext frc,
+      boolean rainyNoir) {
     this.editor = editor;
     this.text = text;
     this.start = start;
     this.end = end;
     this.frc = frc;
+    this.rainyNoir = rainyNoir;
     int length = end - start;
     foreground = new Color[length];
     fontStyle = new int[length];
@@ -146,6 +183,14 @@ final class TextRuns {
 
   static @NotNull Frame collect(
       @NotNull EditorEx editor, @NotNull Rectangle area, @NotNull FontRenderContext frc) {
+    return collect(editor, area, frc, false);
+  }
+
+  static @NotNull Frame collect(
+      @NotNull EditorEx editor,
+      @NotNull Rectangle area,
+      @NotNull FontRenderContext frc,
+      boolean collectDiagnosticErrors) {
     CharSequence text = editor.getDocument().getImmutableCharSequence();
     if (text.isEmpty() || area.isEmpty()) return Frame.EMPTY;
     int firstLine = editor.yToVisualLine(Math.max(0, area.y));
@@ -155,12 +200,19 @@ final class TextRuns {
         Math.min(text.length(), editor.visualPositionToOffset(new VisualPosition(lastLine + 1, 0)));
     if (end <= start) return Frame.EMPTY;
     if (end - start > MAX_FRAME_CHARS || hasLongLine(editor.getDocument(), start, end))
-      return collectSparse(editor, text, area, frc, firstLine, lastLine);
-    TextRuns collector = new TextRuns(editor, text, start, end, frc);
+      return collectSparse(editor, text, area, frc, firstLine, lastLine, collectDiagnosticErrors);
+    TextRuns collector = new TextRuns(editor, text, start, end, frc, collectDiagnosticErrors);
     collector.resolveAttributes();
     collector.excludeSelectionWithOwnForeground();
     collector.resolveLayoutBreaks();
-    return new Frame(text, start, collector.buildRuns(area), collector.tokenStarts, List.of());
+    return new Frame(
+        text,
+        start,
+        collector.buildRuns(area),
+        collector.tokenStarts,
+        List.of(),
+        collectDiagnosticErrors ? RainyDiagnosticRanges.errors(editor, start, end) : List.of(),
+        collectDiagnosticErrors ? RainyDiagnosticRanges.warnings(editor, start, end) : List.of());
   }
 
   private static boolean hasLongLine(Document document, int start, int end) {
@@ -180,7 +232,8 @@ final class TextRuns {
       Rectangle area,
       FontRenderContext frc,
       int firstLine,
-      int lastLine) {
+      int lastLine,
+      boolean collectDiagnosticErrors) {
     SpanBuilder builder = new SpanBuilder();
     List<Integer> chunkCuts = new ArrayList<>();
     int from = editor.visualPositionToOffset(new VisualPosition(firstLine, 0));
@@ -209,17 +262,33 @@ final class TextRuns {
     }
     List<Run> runs = new ArrayList<>();
     List<TokenRange> ranges = new ArrayList<>();
+    List<TextRange> diagnosticErrors = new ArrayList<>();
+    List<TextRange> diagnosticWarnings = new ArrayList<>();
     for (Span span : builder.spans) {
-      TextRuns collector = new TextRuns(editor, text, span.start(), span.end(), frc);
+      TextRuns collector =
+          new TextRuns(editor, text, span.start(), span.end(), frc, collectDiagnosticErrors);
       collector.resolveAttributes();
       collector.excludeSelectionWithOwnForeground();
       collector.resolveLayoutBreaks();
       collector.markChunkCuts(chunkCuts);
       runs.addAll(collector.buildRuns(area));
       ranges.add(new TokenRange(span.start(), span.end(), collector.tokenStarts));
+      if (collectDiagnosticErrors) {
+        diagnosticErrors.addAll(RainyDiagnosticRanges.errors(editor, span.start(), span.end()));
+        diagnosticWarnings.addAll(RainyDiagnosticRanges.warnings(editor, span.start(), span.end()));
+      }
     }
     if (runs.isEmpty()) return Frame.EMPTY;
-    return new Frame(text, 0, runs, new BitSet(), ranges);
+    diagnosticErrors.sort(Comparator.comparingInt(TextRange::getStartOffset));
+    diagnosticWarnings.sort(Comparator.comparingInt(TextRange::getStartOffset));
+    return new Frame(
+        text,
+        0,
+        runs,
+        new BitSet(),
+        ranges,
+        List.copyOf(diagnosticErrors),
+        List.copyOf(diagnosticWarnings));
   }
 
   private static void addUnfolded(EditorEx editor, SpanBuilder builder, int from, int to) {
@@ -321,7 +390,8 @@ final class TextRuns {
         end,
         highlighter -> {
           if (highlighter.getTargetArea() == HighlighterTargetArea.EXACT_RANGE
-              && highlighter.getCustomRenderer() == null) {
+              && highlighter.getCustomRenderer() == null
+              && !(rainyNoir && RainyDiagnosticRanges.hasSemanticInfo(highlighter))) {
             TextAttributes attributes = highlighter.getTextAttributes(scheme);
             if (attributes != null
                 && (attributes.getForegroundColor() != null

@@ -43,16 +43,18 @@ final class EffectsConfigurable implements Configurable {
                 45, -EffectsSettings.MAX_HUE_SHIFT, EffectsSettings.MAX_HUE_SHIFT, 5));
     gradientPreset = new JComboBox<>(ChristmasGradientPresets.names().toArray(String[]::new));
     gradientPreview = new ChristmasGradientPresets.Preview();
-    gradientPreset.addActionListener(e -> gradientPreview.setPreset((String) gradientPreset.getSelectedItem()));
+    gradientPreset.addActionListener(
+        e -> gradientPreview.setPreset((String) gradientPreset.getSelectedItem()));
     allSchemes =
-        new JBCheckBox("Apply to every color scheme, not only " + EffectsSettings.CYBERPUNK_SCHEME);
+        new JBCheckBox(
+            "Apply custom effects to every scheme, including schemes outside Cyberpunk, Christmas Night, and Rainy Noir");
     glowEnabled.addItemListener(e -> updateEnabledState());
     gradientEnabled.addItemListener(e -> updateEnabledState());
     panel =
         FormBuilder.createFormBuilder()
             .addComponent(glowEnabled)
             .addLabeledComponent("Glow radius (px):", glowRadius)
-            .addLabeledComponent("Cyberpunk glow opacity (%):", glowOpacity)
+            .addLabeledComponent("Cyberpunk / custom glow opacity (%):", glowOpacity)
             .addSeparator()
             .addComponent(gradientEnabled)
             .addLabeledComponent("Christmas Night gradient preset:", gradientPreset)
@@ -61,7 +63,14 @@ final class EffectsConfigurable implements Configurable {
             .addComponent(
                 new JBLabel(
                     "Christmas Night uses token-specific preset stops and fixed RGBA glow colors. "
+                        + "Rainy Noir uses fixed semantic gradients, selective glow, and diagnostic-only error effects. "
                         + "The Islands theme API only supports solid UI accents; Garland is preview-only.",
+                    UIUtil.ComponentStyle.SMALL,
+                    UIUtil.FontColor.BRIGHTER))
+            .addComponent(
+                new JBLabel(
+                    "Rainy Noir gradients: Headlights—keywords; Streetlamp—functions; Fog—types; "
+                        + "Drizzle—numbers and strings; Neon Sign—semantic error ranges.",
                     UIUtil.ComponentStyle.SMALL,
                     UIUtil.FontColor.BRIGHTER))
             .addSeparator()

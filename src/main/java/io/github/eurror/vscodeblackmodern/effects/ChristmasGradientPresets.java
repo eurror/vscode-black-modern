@@ -120,8 +120,7 @@ final class ChristmasGradientPresets {
       super.paintComponent(graphics);
       if (getWidth() <= 0 || getHeight() <= 0) return;
       float[] fractions = new float[stops.size()];
-      for (int i = 0; i < fractions.length; i++)
-        fractions[i] = i / (float) (fractions.length - 1);
+      for (int i = 0; i < fractions.length; i++) fractions[i] = i / (float) (fractions.length - 1);
       Graphics2D g2 = (Graphics2D) graphics.create();
       try {
         g2.setPaint(

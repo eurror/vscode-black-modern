@@ -52,9 +52,10 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     if (clip == null) return;
     long startNanos = System.nanoTime();
     FontRenderContext frc = TextRuns.editorContext(g2.getFontRenderContext());
+    boolean rainyNoir = settings.rainyNoirActive(editor);
     TextRuns.Frame frame = sharedFrame.take(editorEx, clip, frc);
     if (frame == null || frame == TextRuns.Frame.EMPTY)
-      frame = TextRuns.collect(editorEx, clip, frc);
+      frame = TextRuns.collect(editorEx, clip, frc, rainyNoir);
     if (frame.runs().isEmpty()) return;
     int hueShift = settings.gradientHueShift();
     boolean christmasNight = settings.christmasNightActive(editor);
@@ -71,12 +72,14 @@ final class GradientRenderer implements CustomHighlighterRenderer {
         if (christmasNight) {
           stops = ChristmasGradientPresets.stopsFor(settings.gradientPreset(), run.color());
           if (stops == null) continue;
+        } else if (rainyNoir) {
+          stops = List.of();
         } else {
           Color target = shiftHue(run.color(), hueShift);
           if (target.getRGB() == run.color().getRGB()) continue;
           stops = List.of(run.color(), target);
         }
-        glyphCount += paintRun(frame, run, stops, gg, clip);
+        glyphCount += paintRun(frame, run, stops, gg, clip, rainyNoir);
       }
     } finally {
       gg.dispose();
@@ -103,8 +106,13 @@ final class GradientRenderer implements CustomHighlighterRenderer {
   }
 
   private int paintRun(
-      TextRuns.Frame frame, TextRuns.Run run, List<Color> stops, Graphics2D g, Rectangle clip) {
-    int[] wordOfChar = wordsOf(frame, run);
+      TextRuns.Frame frame,
+      TextRuns.Run run,
+      List<Color> stops,
+      Graphics2D g,
+      Rectangle clip,
+      boolean rainyNoir) {
+    int[] wordOfChar = wordsOf(frame, run, rainyNoir);
     int wordCount = 0;
     for (int word : wordOfChar) wordCount = Math.max(wordCount, word + 1);
     if (wordCount == 0) return 0;
@@ -148,14 +156,26 @@ final class GradientRenderer implements CustomHighlighterRenderer {
             || run.x() + bounds.getMinX() > clip.getMaxX() + margin) continue;
       }
       float progress = (float) Math.clamp((positions[2 * i] - wordStart[word]) / width, 0, 1);
-      Color color = mix(stops, progress, run.color().getAlpha());
+      List<Color> glyphStops = rainyNoir ? rainyStops(frame, run, i) : stops;
+      if (glyphStops == null) continue;
+      Color color = mix(glyphStops, progress, run.color().getAlpha());
       if (color.getRGB() == run.color().getRGB()) continue;
       g.setColor(color);
       GlyphVector single = singleGlyph(frame, run, i, frc);
       g.drawGlyphVector(single, run.x() + positions[2 * i], run.baseline() + positions[2 * i + 1]);
       painted++;
     }
+
     return painted;
+  }
+
+  private static List<Color> rainyStops(TextRuns.Frame frame, TextRuns.Run run, int glyphIndex) {
+    int offset = run.start() + run.glyphs().getGlyphCharIndex(glyphIndex);
+    if (frame.isDiagnosticError(offset))
+      return RainyNoirEffects.stopsFor(RainyNoirEffects.Semantic.ERROR);
+    if (frame.isDiagnosticWarning(offset)) return null;
+    RainyNoirEffects.Semantic semantic = RainyNoirEffects.semanticForColor(run.color());
+    return semantic == null ? null : RainyNoirEffects.stopsFor(semantic);
   }
 
   private GlyphVector singleGlyph(
@@ -169,19 +189,25 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     return created;
   }
 
-  private static int[] wordsOf(TextRuns.Frame frame, TextRuns.Run run) {
+  private static int[] wordsOf(
+      TextRuns.Frame frame, TextRuns.Run run, boolean diagnosticBoundaries) {
     CharSequence text = frame.text();
     int[] wordOfChar = new int[run.end() - run.start()];
     int word = -1;
     boolean inWord = false;
+    boolean previousError = false;
     for (int offset = run.start(); offset < run.end(); offset++) {
       if (Character.isWhitespace(text.charAt(offset))) {
         wordOfChar[offset - run.start()] = -1;
         inWord = false;
         continue;
       }
-      if (!inWord || frame.isTokenStart(offset)) word++;
+      boolean isError = diagnosticBoundaries && frame.isDiagnosticError(offset);
+      if (!inWord
+          || frame.isTokenStart(offset)
+          || (diagnosticBoundaries && isError != previousError)) word++;
       inWord = true;
+      previousError = isError;
       wordOfChar[offset - run.start()] = word;
     }
     return wordOfChar;

@@ -11,12 +11,7 @@ public class ChristmasGradientPresetsTest extends TestCase {
     assertPreset("Pine", ChristmasGradientPresets.Token.STRING, "52B788", "B7E4C7");
     assertPreset("Frost", ChristmasGradientPresets.Token.TYPE, "8ECAE6", "E0F4FF");
     assertPreset("Aurora", ChristmasGradientPresets.Token.CONSTANT, "8ECAE6", "CDB4DB");
-    assertPreset(
-        "Garland",
-        ChristmasGradientPresets.Token.UI_ACCENT,
-        "F25563",
-        "F4D35E",
-        "52B788");
+    assertPreset("Garland", ChristmasGradientPresets.Token.UI_ACCENT, "F25563", "F4D35E", "52B788");
   }
 
   public void testStopsHaveRequiredContrastAndNoPureWhite() {
@@ -25,8 +20,7 @@ public class ChristmasGradientPresetsTest extends TestCase {
       for (Color stop : preset.stops()) {
         assertFalse(preset.name() + " uses pure white", Color.WHITE.equals(stop));
         assertTrue(
-            preset.name() + " stop " + stop,
-            contrast(stop.getRGB() & 0xFFFFFF, background) >= 4.5);
+            preset.name() + " stop " + stop, contrast(stop.getRGB() & 0xFFFFFF, background) >= 4.5);
       }
     }
   }
@@ -48,11 +42,16 @@ public class ChristmasGradientPresetsTest extends TestCase {
   }
 
   public void testGlowColorsUseRequiredRgbaAndExcludePlainTextTokens() {
-    assertEquals(new Color(0xF2, 0x55, 0x63, 0x66), ChristmasGradientPresets.glowColor(new Color(0xF25563)));
-    assertEquals(new Color(0xF4, 0xD3, 0x5E, 0x80), ChristmasGradientPresets.glowColor(new Color(0xF4D35E)));
-    assertEquals(new Color(0x8E, 0xCA, 0xE6, 0x59), ChristmasGradientPresets.glowColor(new Color(0x8ECAE6)));
-    assertEquals(new Color(0xFF, 0xB3, 0x47, 0x4D), ChristmasGradientPresets.glowColor(new Color(0xFFB347)));
-    assertEquals(new Color(0xFF, 0x8F, 0xA3, 0x4D), ChristmasGradientPresets.glowColor(new Color(0xFF8FA3)));
+    assertEquals(
+        new Color(0xF2, 0x55, 0x63, 0x66), ChristmasGradientPresets.glowColor(new Color(0xF25563)));
+    assertEquals(
+        new Color(0xF4, 0xD3, 0x5E, 0x80), ChristmasGradientPresets.glowColor(new Color(0xF4D35E)));
+    assertEquals(
+        new Color(0x8E, 0xCA, 0xE6, 0x59), ChristmasGradientPresets.glowColor(new Color(0x8ECAE6)));
+    assertEquals(
+        new Color(0xFF, 0xB3, 0x47, 0x4D), ChristmasGradientPresets.glowColor(new Color(0xFFB347)));
+    assertEquals(
+        new Color(0xFF, 0x8F, 0xA3, 0x4D), ChristmasGradientPresets.glowColor(new Color(0xFF8FA3)));
     assertNull(ChristmasGradientPresets.glowColor(new Color(0xE8E4D9)));
     assertNull(ChristmasGradientPresets.glowColor(new Color(0x6B8A7A)));
     assertNull(ChristmasGradientPresets.glowColor(new Color(0xE0C9A6)));
@@ -67,7 +66,9 @@ public class ChristmasGradientPresetsTest extends TestCase {
   }
 
   private static List<Color> colors(String... values) {
-    return java.util.Arrays.stream(values).map(value -> new Color(Integer.parseInt(value, 16))).toList();
+    return java.util.Arrays.stream(values)
+        .map(value -> new Color(Integer.parseInt(value, 16)))
+        .toList();
   }
 
   private static double contrast(int foreground, int background) {

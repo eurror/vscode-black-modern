@@ -13,13 +13,128 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 public class ThemeResourcesTest extends TestCase {
+  public void testRainyNoirUiAndSyntaxPaletteMatchTheSpecification() throws Exception {
+    String plugin = resource("/META-INF/plugin.xml");
+    assertTrue(plugin.contains("<bundledColorScheme id=\"Rainy Noir\""));
+    assertTrue(plugin.contains("vscode_rainy_noir_islands.theme.json"));
+    assertTrue(plugin.contains("Rainy Noir"));
+
+    JsonObject ui =
+        JsonParser.parseString(resource("/theme/rainy-noir/vscode_rainy_noir_islands.theme.json"))
+            .getAsJsonObject();
+    assertEquals("Rainy Noir", ui.get("editorScheme").getAsString());
+    JsonObject colors = ui.getAsJsonObject("colors");
+    assertEquals("#0F1113", colors.get("editorBackground").getAsString());
+    assertEquals("#0B0C0E", colors.get("background").getAsString());
+    assertEquals("#16191C", colors.get("currentLine").getAsString());
+    assertEquals("#262B30", colors.get("selection").getAsString());
+    assertEquals("#1D2125", colors.get("border").getAsString());
+    assertEquals("#C9CDD1", colors.get("foreground").getAsString());
+    assertEquals("#8A939C", colors.get("focusBorder").getAsString());
+    assertEquals("background", ui.getAsJsonObject("ui").get("Panel.background").getAsString());
+    assertEquals(
+        "background",
+        ui.getAsJsonObject("ui").getAsJsonObject("MainToolbar").get("background").getAsString());
+    assertEquals(
+        "currentLine",
+        ui.getAsJsonObject("ui")
+            .getAsJsonObject("Editor")
+            .get("lineHighlightBackground")
+            .getAsString());
+
+    Element scheme =
+        DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(getClass().getResourceAsStream("/theme/rainy-noir/vscode_rainy_noir.xml"))
+            .getDocumentElement();
+    assertEquals("Rainy Noir", scheme.getAttribute("name"));
+    assertEquals("c9cdd1", optionValue(scheme, "TEXT", "FOREGROUND"));
+    assertEquals("0f1113", optionValue(scheme, "TEXT", "BACKGROUND"));
+    assertEquals("16191c", colorValue(scheme, "CARET_ROW_COLOR"));
+    assertEquals("3e444a", colorValue(scheme, "LINE_NUMBERS_COLOR"));
+    assertEquals("262b30", colorValue(scheme, "SELECTION_BACKGROUND"));
+    assertEquals("1d2125", colorValue(scheme, "INDENT_GUIDE"));
+    assertEquals("e6e8ea", optionValue(scheme, "DEFAULT_KEYWORD", "FOREGROUND"));
+    assertEquals("1", optionValue(scheme, "DEFAULT_KEYWORD", "FONT_TYPE"));
+    assertEquals("d8dce0", optionValue(scheme, "DEFAULT_CONSTANT", "FOREGROUND"));
+    assertEquals("1", optionValue(scheme, "DEFAULT_CONSTANT", "FONT_TYPE"));
+    assertEquals("DEFAULT_CONSTANT", baseAttributes(scheme, "DEFAULT_ENUM_CONSTANT"));
+    assertEquals("", optionValue(scheme, "TEXT", "FONT_TYPE"));
+    assertEquals("c9a66b", optionValue(scheme, "DEFAULT_FUNCTION_CALL", "FOREGROUND"));
+    assertEquals("", optionValue(scheme, "DEFAULT_FUNCTION_CALL", "FONT_TYPE"));
+    assertEquals("aeb4ba", optionValue(scheme, "DEFAULT_PARAMETER", "FOREGROUND"));
+    assertEquals("2", optionValue(scheme, "DEFAULT_PARAMETER", "FONT_TYPE"));
+    assertEquals("a9b4be", optionValue(scheme, "DEFAULT_CLASS_NAME", "FOREGROUND"));
+    assertEquals("", optionValue(scheme, "DEFAULT_CLASS_NAME", "FONT_TYPE"));
+    assertEquals("DEFAULT_FUNCTION_CALL", baseAttributes(scheme, "DEFAULT_FUNCTION_DECLARATION"));
+    assertEquals("8fa6bc", optionValue(scheme, "DEFAULT_NUMBER", "FOREGROUND"));
+    assertEquals("", optionValue(scheme, "DEFAULT_NUMBER", "FONT_TYPE"));
+    assertEquals("8e9aa6", optionValue(scheme, "DEFAULT_STRING", "FOREGROUND"));
+    assertEquals("", optionValue(scheme, "DEFAULT_STRING", "FONT_TYPE"));
+    assertEquals("7a838c", optionValue(scheme, "DEFAULT_METADATA", "FOREGROUND"));
+    assertEquals("2", optionValue(scheme, "DEFAULT_METADATA", "FONT_TYPE"));
+    assertEquals("5e666e", optionValue(scheme, "DEFAULT_LINE_COMMENT", "FOREGROUND"));
+    assertEquals("2", optionValue(scheme, "DEFAULT_LINE_COMMENT", "FONT_TYPE"));
+    assertEquals("a8946a", optionValue(scheme, "WARNING_ATTRIBUTES", "EFFECT_COLOR"));
+    assertEquals("2", optionValue(scheme, "WARNING_ATTRIBUTES", "EFFECT_TYPE"));
+    assertEquals("d05c5a", optionValue(scheme, "ERRORS_ATTRIBUTES", "EFFECT_COLOR"));
+    assertEquals("2", optionValue(scheme, "ERRORS_ATTRIBUTES", "EFFECT_TYPE"));
+    for (String attribute :
+        List.of(
+            "DART_SECONDARY_KEYWORD_WITH_BG",
+            "DEFAULT_SECONDARY_KEYWORD_WITH_BG",
+            "JS.FROM_KEYWORD",
+            "PY.CLASS_REFERENCE",
+            "PY.Jupyter.CLASS_REFERENCE",
+            "PY.FUNCTION_CALL",
+            "PY.Jupyter.FUNCTION_CALL",
+            "PY.IMPORTS",
+            "PY.Jupyter.IMPORTS",
+            "PY.SECONDARY_KEYWORD_WITH_BG",
+            "PY.Jupyter.SECONDARY_KEYWORD_WITH_BG",
+            "ReSharper.ASP_NET_RAZOR_CODE_BLOCK",
+            "TS.FROM_KEYWORD",
+            "XML_PROLOGUE",
+            "XML_TAG")) {
+      assertFalse(
+          attribute + " overrides syntax backgrounds", hasChild(scheme, attribute, "BACKGROUND"));
+    }
+
+    for (String token :
+        List.of(
+            "E6E8EA", "D8DCE0", "C9CDD1", "AEB4BA", "A9B4BE", "C9A66B", "8FA6BC", "8E9AA6",
+            "7A838C", "A8946A", "D05C5A")) {
+      assertContrast(token, "0F1113", 4.5);
+    }
+    assertContrast("5E666E", "0F1113", 3.0);
+    assertEquals(
+        "keywords/functions/strings/comments/text need distinct grayscale luminances",
+        5,
+        Set.of(
+                luminance(Integer.parseInt("E6E8EA", 16)),
+                luminance(Integer.parseInt("C9A66B", 16)),
+                luminance(Integer.parseInt("8E9AA6", 16)),
+                luminance(Integer.parseInt("5E666E", 16)),
+                luminance(Integer.parseInt("C9CDD1", 16)))
+            .size());
+    assertTrue(
+        luminance(Integer.parseInt("E6E8EA", 16)) > luminance(Integer.parseInt("C9CDD1", 16)));
+    assertTrue(
+        luminance(Integer.parseInt("C9CDD1", 16)) > luminance(Integer.parseInt("C9A66B", 16)));
+    assertTrue(
+        luminance(Integer.parseInt("C9A66B", 16)) > luminance(Integer.parseInt("8E9AA6", 16)));
+    assertTrue(
+        luminance(Integer.parseInt("8E9AA6", 16)) > luminance(Integer.parseInt("5E666E", 16)));
+  }
+
   public void testChristmasThemeHasRegisteredPresetColorsAndSyntaxPalette() throws Exception {
     String plugin = resource("/META-INF/plugin.xml");
     assertTrue(plugin.contains("<bundledColorScheme id=\"Christmas Night\""));
     assertTrue(plugin.contains("vscode_christmas_night_islands.theme.json"));
 
     JsonObject ui =
-        JsonParser.parseString(resource("/theme/christmas/vscode_christmas_night_islands.theme.json"))
+        JsonParser.parseString(
+                resource("/theme/christmas/vscode_christmas_night_islands.theme.json"))
             .getAsJsonObject();
     JsonObject uiColors = ui.getAsJsonObject("colors");
     assertEquals("#0E1A15", uiColors.get("editorBackground").getAsString());
@@ -75,6 +190,40 @@ public class ThemeResourcesTest extends TestCase {
     return "";
   }
 
+  private static String colorValue(Element root, String optionName) {
+    NodeList options = root.getElementsByTagName("colors");
+    if (options.getLength() == 0) return "";
+    NodeList colors = ((Element) options.item(0)).getElementsByTagName("option");
+    for (int i = 0; i < colors.getLength(); i++) {
+      Element option = (Element) colors.item(i);
+      if (optionName.equals(option.getAttribute("name"))) return option.getAttribute("value");
+    }
+    return "";
+  }
+
+  private static String baseAttributes(Element root, String optionName) {
+    NodeList options = root.getElementsByTagName("option");
+    for (int i = 0; i < options.getLength(); i++) {
+      Element option = (Element) options.item(i);
+      if (optionName.equals(option.getAttribute("name")))
+        return option.getAttribute("baseAttributes");
+    }
+    return "";
+  }
+
+  private static boolean hasChild(Element root, String optionName, String childName) {
+    NodeList options = root.getElementsByTagName("option");
+    for (int i = 0; i < options.getLength(); i++) {
+      Element option = (Element) options.item(i);
+      if (!optionName.equals(option.getAttribute("name"))) continue;
+      NodeList children = option.getElementsByTagName("option");
+      for (int j = 0; j < children.getLength(); j++) {
+        if (childName.equals(((Element) children.item(j)).getAttribute("name"))) return true;
+      }
+    }
+    return false;
+  }
+
   private static void assertContrast(String foreground, String background, double minimum) {
     assertTrue(
         foreground + " contrast",
@@ -117,7 +266,8 @@ public class ThemeResourcesTest extends TestCase {
             "TS.FROM_KEYWORD",
             "XML_PROLOGUE",
             "XML_TAG");
-    for (String theme : List.of("black", "pastel", "noir", "cyberpunk", "christmas", "christmas_night")) {
+    for (String theme :
+        List.of("black", "pastel", "noir", "cyberpunk", "christmas", "christmas_night")) {
       String directory = theme.equals("christmas_night") ? "christmas" : theme;
       String name = theme.equals("noir") ? "noir_city" : theme;
       String themePath = "/theme/" + directory + "/vscode_" + name + "_islands.theme.json";
@@ -135,14 +285,18 @@ public class ThemeResourcesTest extends TestCase {
             colors.get(key).getAsString().matches("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"));
       }
       String expected =
-          colors.get(colors.has("editorBackground") ? "editorBackground" : "background")
+          colors
+              .get(colors.has("editorBackground") ? "editorBackground" : "background")
               .getAsString()
               .substring(1);
       String schemePath = "/theme/" + directory + "/vscode_" + name + ".xml";
       try (InputStream input = getClass().getResourceAsStream(schemePath)) {
         assertNotNull(schemePath, input);
         Element root =
-            DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(input).getDocumentElement();
+            DocumentBuilderFactory.newInstance()
+                .newDocumentBuilder()
+                .parse(input)
+                .getDocumentElement();
         assertEquals(schemePath, root.getAttribute("name"), json.get("editorScheme").getAsString());
         NodeList attributes =
             ((Element) root.getElementsByTagName("attributes").item(0))
