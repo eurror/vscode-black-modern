@@ -2,11 +2,11 @@ package io.github.eurror.vscodeblackmodern.settings;
 
 import com.intellij.DynamicBundle;
 import com.intellij.openapi.options.Configurable;
+import com.intellij.openapi.ui.ComboBox;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.util.ui.FormBuilder;
 import com.intellij.util.ui.UIUtil;
-import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
@@ -23,7 +23,7 @@ public final class EffectsConfigurable implements Configurable {
   private JSpinner glowOpacity;
   private JBCheckBox gradientEnabled;
   private JSpinner gradientHueShift;
-  private JComboBox<String> gradientPreset;
+  private ComboBox<String> gradientPreset;
   private ChristmasGradientPresets.Preview gradientPreview;
   private JBCheckBox allSchemes;
   private JPanel panel;
@@ -45,15 +45,15 @@ public final class EffectsConfigurable implements Configurable {
         new JSpinner(
             new SpinnerNumberModel(
                 45, -EffectsSettings.MAX_HUE_SHIFT, EffectsSettings.MAX_HUE_SHIFT, 5));
-    gradientPreset = new JComboBox<>(ChristmasGradientPresets.names().toArray(String[]::new));
+    gradientPreset = new ComboBox<>(ChristmasGradientPresets.names().toArray(String[]::new));
     gradientPreview = new ChristmasGradientPresets.Preview();
     gradientPreset.addActionListener(
-        e -> gradientPreview.setPreset((String) gradientPreset.getSelectedItem()));
+        _ -> gradientPreview.setPreset((String) gradientPreset.getSelectedItem()));
     allSchemes =
         new JBCheckBox(
             "Apply custom effects to every scheme, including schemes outside Cyberpunk, Christmas Night, and Rainy Noir");
-    glowEnabled.addItemListener(e -> updateEnabledState());
-    gradientEnabled.addItemListener(e -> updateEnabledState());
+    glowEnabled.addItemListener(_ -> updateEnabledState());
+    gradientEnabled.addItemListener(_ -> updateEnabledState());
     panel =
         FormBuilder.createFormBuilder()
             .addComponent(glowEnabled)

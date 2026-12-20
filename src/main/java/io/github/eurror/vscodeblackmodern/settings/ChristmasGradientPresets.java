@@ -1,10 +1,12 @@
 package io.github.eurror.vscodeblackmodern.settings;
 
+import com.intellij.ui.JBColor;
 import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.LinearGradientPaint;
 import java.awt.geom.Point2D;
+import java.io.Serial;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,11 +31,17 @@ public final class ChristmasGradientPresets {
           0xFF8FA3, Token.CONSTANT);
   private static final Map<Integer, Color> GLOW_COLORS =
       Map.of(
-          0xF25563, new Color(0xF2, 0x55, 0x63, 0x66),
-          0xF4D35E, new Color(0xF4, 0xD3, 0x5E, 0x80),
-          0x8ECAE6, new Color(0x8E, 0xCA, 0xE6, 0x59),
-          0xFFB347, new Color(0xFF, 0xB3, 0x47, 0x4D),
-          0xFF8FA3, new Color(0xFF, 0x8F, 0xA3, 0x4D));
+          0xF25563,
+              new JBColor(new Color(0xF2, 0x55, 0x63, 0x66), new Color(0xF2, 0x55, 0x63, 0x66)),
+          0xF4D35E,
+              new JBColor(new Color(0xF4, 0xD3, 0x5E, 0x80), new Color(0xF4, 0xD3, 0x5E, 0x80)),
+          0x8ECAE6,
+              new JBColor(new Color(0x8E, 0xCA, 0xE6, 0x59), new Color(0x8E, 0xCA, 0xE6, 0x59)),
+          0xFFB347,
+              new JBColor(new Color(0xFF, 0xB3, 0x47, 0x4D), new Color(0xFF, 0xB3, 0x47, 0x4D)),
+          0xFF8FA3,
+              new JBColor(new Color(0xFF, 0x8F, 0xA3, 0x4D), new Color(0xFF, 0x8F, 0xA3, 0x4D)));
+
   private ChristmasGradientPresets() {}
 
   static List<String> names() {
@@ -83,7 +91,7 @@ public final class ChristmasGradientPresets {
 
   private static Preset preset(String name, Token token, int... stops) {
     List<Color> colors = new ArrayList<>(stops.length);
-    for (int stop : stops) colors.add(new Color(stop));
+    for (int stop : stops) colors.add(new JBColor(new Color(stop), new Color(stop)));
     return new Preset(name, token, colors);
   }
 
@@ -103,7 +111,7 @@ public final class ChristmasGradientPresets {
   }
 
   static final class Preview extends JPanel {
-    private static final long serialVersionUID = 1L;
+    @Serial private static final long serialVersionUID = 1L;
     private transient List<Color> stops = previewStops(DEFAULT);
 
     Preview() {

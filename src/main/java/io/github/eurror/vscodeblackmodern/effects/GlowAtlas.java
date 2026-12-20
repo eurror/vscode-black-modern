@@ -1,7 +1,8 @@
 package io.github.eurror.vscodeblackmodern.effects;
 
 import com.intellij.openapi.diagnostic.Logger;
-import java.awt.Color;
+import com.intellij.ui.JBColor;
+import com.intellij.util.ui.UIUtil;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -31,9 +32,10 @@ import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import org.jetbrains.annotations.TestOnly;
+import org.jspecify.annotations.NonNull;
 
 final class GlowAtlas {
-  static final Mask PENDING = new Mask(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
+  static final Mask PENDING = new Mask(createRawImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
   private static final Logger LOG = Logger.getInstance(GlowAtlas.class);
   private static final long MAX_MASK_BYTES = 64L << 20;
   private static final int MAX_CACHE_ENTRIES = 16_384;
@@ -45,16 +47,17 @@ final class GlowAtlas {
   private static final float GAIN = 2.5f;
   private static final FontRenderContext OUTLINE_FRC = new FontRenderContext(null, true, true);
   private static final Mask NO_MASK =
-      new Mask(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
+      new Mask(createRawImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
   private final Map<Key, Mask> masks = new LinkedHashMap<>(512, 0.75f, true);
   private final Set<Key> pending = new HashSet<>();
   private final Map<JComponent, Rectangle> waiting = new WeakHashMap<>();
   private final AtomicBoolean repaintScheduled = new AtomicBoolean();
   private final ThreadPoolExecutor executor;
-  private final Timer repaintTimer = new Timer(REPAINT_DELAY_MS, event -> repaintWaiting());
+  private final Timer repaintTimer = new Timer(REPAINT_DELAY_MS, _ -> repaintWaiting());
   private long bytes;
   private long generation;
   private boolean closed;
+
   GlowAtlas() {
     this(
         new ThreadPoolExecutor(
@@ -69,6 +72,7 @@ final class GlowAtlas {
               return thread;
             }));
   }
+
   GlowAtlas(ThreadPoolExecutor executor) {
     this.executor = executor;
     executor.allowCoreThreadTimeOut(true);
@@ -77,6 +81,11 @@ final class GlowAtlas {
 
   static int padding(int radius) {
     return (int) Math.ceil(1.5 * radius) + 1;
+  }
+
+  @SuppressWarnings("deprecation")
+  private static BufferedImage createRawImage(int width, int height, int type) {
+    return UIUtil.createImage(width, height, type);
   }
 
   private static Shape outline(Key key, String chars, double scale) {
@@ -114,11 +123,11 @@ final class GlowAtlas {
     int width = bounds.width + 2 * kernelRadius;
     int height = bounds.height + 2 * kernelRadius;
 
-    BufferedImage coverage = new BufferedImage(width, height, BufferedImage.TYPE_BYTE_GRAY);
+    BufferedImage coverage = createRawImage(width, height, BufferedImage.TYPE_BYTE_GRAY);
     Graphics2D g = coverage.createGraphics();
     try {
       g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      g.setColor(Color.WHITE);
+      g.setColor(JBColor.WHITE);
       g.translate(kernelRadius - bounds.x, kernelRadius - bounds.y);
       g.fill(device);
     } finally {
@@ -142,7 +151,7 @@ final class GlowAtlas {
               | (green * a + 127) / 255 << 8
               | (blue * a + 127) / 255;
     }
-    BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
+    BufferedImage image = createRawImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
     image.getRaster().setDataElements(0, 0, width, height, premultiplied);
     return new Mask(image, bounds.x - kernelRadius, bounds.y - kernelRadius);
   }
@@ -344,7 +353,7 @@ final class GlowAtlas {
     }
 
     @Override
-    public boolean offer(Runnable task) {
+    public boolean offer(@NonNull Runnable task) {
       return offerFirst(task);
     }
   }

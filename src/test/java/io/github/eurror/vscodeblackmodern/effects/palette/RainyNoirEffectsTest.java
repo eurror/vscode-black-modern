@@ -1,5 +1,6 @@
 package io.github.eurror.vscodeblackmodern.effects.palette;
 
+import com.intellij.ui.JBColor;
 import io.github.eurror.vscodeblackmodern.settings.ChristmasGradientPresets;
 import io.github.eurror.vscodeblackmodern.settings.EffectsSettings;
 import java.awt.Color;
@@ -100,6 +101,7 @@ public class RainyNoirEffectsTest extends TestCase {
     Color keyword = RainyNoirEffects.glowColor(TokenSemantic.KEYWORD, true);
     assertEquals(new Color(0xE6, 0xE8, 0xEA, 0x26), keyword);
     Color function = RainyNoirEffects.glowColor(TokenSemantic.FUNCTION, true);
+    assertTrue(function instanceof JBColor);
     assertEquals(new Color(0xE0, 0xC0, 0x8A, 0x4D), function);
     Color error = RainyNoirEffects.glowColor(TokenSemantic.ERROR, true);
     assertEquals(new Color(0xE0, 0x72, 0x6E, 0x59), error);

@@ -4,6 +4,8 @@ import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
+import com.intellij.ui.JBColor;
+import com.intellij.util.ui.UIUtil;
 import io.github.eurror.vscodeblackmodern.effects.palette.NeonOverdriveEffects;
 import io.github.eurror.vscodeblackmodern.effects.palette.RainyNoirEffects;
 import io.github.eurror.vscodeblackmodern.effects.palette.TokenSemantic;
@@ -151,7 +153,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
             if (mask == null) continue;
             double top = run.baseline() + positions[2 * from + 1];
             gg.drawImage(
-                tinted(mask.image(), semanticGlow),
+                tinted(editor, mask.image(), semanticGlow),
                 (int) Math.round(left * scale) + mask.dx(),
                 (int) Math.round(top * scale) + mask.dy(),
                 null);
@@ -185,7 +187,8 @@ final class GlowRenderer implements CustomHighlighterRenderer {
           }
           if (mask == null) continue;
           double top = run.baseline() + positions[2 * from + 1];
-          BufferedImage glow = christmasNight ? tinted(mask.image(), glowColor) : mask.image();
+          BufferedImage glow =
+              christmasNight ? tinted(editor, mask.image(), glowColor) : mask.image();
           gg.drawImage(
               glow,
               (int) Math.round(left * scale) + mask.dx(),
@@ -215,15 +218,21 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     List<Color> stops = ChristmasGradientPresets.stopsFor(settings.gradientPreset(), syntaxColor);
     if (stops == null) return glow;
     Color first = stops.getFirst();
-    return new Color(first.getRed(), first.getGreen(), first.getBlue(), glow.getAlpha());
+    return new JBColor(
+        new Color(first.getRed(), first.getGreen(), first.getBlue(), glow.getAlpha()),
+        new Color(first.getRed(), first.getGreen(), first.getBlue(), glow.getAlpha()));
   }
 
-  private BufferedImage tinted(BufferedImage source, Color color) {
+  private BufferedImage tinted(Editor editor, BufferedImage source, Color color) {
     TintedMask key = new TintedMask(source, color.getRGB());
     BufferedImage cached = tintedMasks.get(key);
     if (cached != null) return cached;
     BufferedImage result =
-        new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        UIUtil.createImage(
+            editor.getContentComponent(),
+            source.getWidth(),
+            source.getHeight(),
+            BufferedImage.TYPE_INT_ARGB);
     for (int y = 0; y < source.getHeight(); y++) {
       for (int x = 0; x < source.getWidth(); x++) {
         int sourceAlpha = source.getRGB(x, y) >>> 24;

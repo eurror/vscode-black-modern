@@ -5,6 +5,7 @@ import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.markup.CustomHighlighterOrder;
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
+import com.intellij.ui.JBColor;
 import io.github.eurror.vscodeblackmodern.effects.palette.NeonOverdriveEffects;
 import io.github.eurror.vscodeblackmodern.effects.palette.RainyNoirEffects;
 import io.github.eurror.vscodeblackmodern.settings.ChristmasGradientPresets;
@@ -51,7 +52,9 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     if (hsb[1] < MIN_SATURATION) return color;
     float hue = hsb[0] + degrees / 360f;
     hue -= (float) Math.floor(hue);
-    return new Color(Color.HSBtoRGB(hue, hsb[1], hsb[2]) & 0xFFFFFF | color.getAlpha() << 24, true);
+    return new JBColor(
+        new Color(Color.HSBtoRGB(hue, hsb[1], hsb[2]) & 0xFFFFFF | color.getAlpha() << 24, true),
+        new Color(Color.HSBtoRGB(hue, hsb[1], hsb[2]) & 0xFFFFFF | color.getAlpha() << 24, true));
   }
 
   private static int[] wordsOf(
@@ -85,11 +88,17 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     float progress = position - fromIndex;
     Color from = stops.get(fromIndex);
     Color to = stops.get(toIndex);
-    return new Color(
-        Math.round(from.getRed() + (to.getRed() - from.getRed()) * progress),
-        Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * progress),
-        Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * progress),
-        alpha);
+    return new JBColor(
+        new Color(
+            Math.round(from.getRed() + (to.getRed() - from.getRed()) * progress),
+            Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * progress),
+            Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * progress),
+            alpha),
+        new Color(
+            Math.round(from.getRed() + (to.getRed() - from.getRed()) * progress),
+            Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * progress),
+            Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * progress),
+            alpha));
   }
 
   @Override

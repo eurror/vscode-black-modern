@@ -1,5 +1,6 @@
 package io.github.eurror.vscodeblackmodern.effects.palette;
 
+import com.intellij.ui.JBColor;
 import java.awt.Color;
 import java.util.List;
 import junit.framework.TestCase;
@@ -119,6 +120,7 @@ public class NeonOverdriveEffectsTest extends TestCase {
   }
 
   public void testGlowUsesGradientFirstStopRgbAndPreservesAlpha() {
+    assertTrue(NeonOverdriveEffects.glowColor(TokenSemantic.KEYWORD, true) instanceof JBColor);
     assertEquals(
         new Color(0xFF, 0x2E, 0x97, 0xB3),
         NeonOverdriveEffects.glowColor(TokenSemantic.KEYWORD, true));

@@ -1,5 +1,6 @@
 package io.github.eurror.vscodeblackmodern.effects.palette;
 
+import com.intellij.ui.JBColor;
 import java.awt.Color;
 import java.util.HashMap;
 import java.util.List;
@@ -18,12 +19,18 @@ public final class NeonOverdriveEffects {
 
   private static final Map<TokenSemantic, Color> GLOWS =
       Map.of(
-          TokenSemantic.KEYWORD, new Color(0xFF, 0x2E, 0x97, 0xB3),
-          TokenSemantic.FUNCTION, new Color(0x00, 0xE5, 0xFF, 0x99),
-          TokenSemantic.STRING, new Color(0xFC, 0xEE, 0x0A, 0x66),
-          TokenSemantic.CONSTANT, new Color(0x39, 0xFF, 0x88, 0x80),
-          TokenSemantic.TYPE, new Color(0xC7, 0x7D, 0xFF, 0x80),
-          TokenSemantic.ERROR, new Color(0xFF, 0x3B, 0x3B, 0xB3));
+          TokenSemantic.KEYWORD,
+              new JBColor(new Color(0xFF, 0x2E, 0x97, 0xB3), new Color(0xFF, 0x2E, 0x97, 0xB3)),
+          TokenSemantic.FUNCTION,
+              new JBColor(new Color(0x00, 0xE5, 0xFF, 0x99), new Color(0x00, 0xE5, 0xFF, 0x99)),
+          TokenSemantic.STRING,
+              new JBColor(new Color(0xFC, 0xEE, 0x0A, 0x66), new Color(0xFC, 0xEE, 0x0A, 0x66)),
+          TokenSemantic.CONSTANT,
+              new JBColor(new Color(0x39, 0xFF, 0x88, 0x80), new Color(0x39, 0xFF, 0x88, 0x80)),
+          TokenSemantic.TYPE,
+              new JBColor(new Color(0xC7, 0x7D, 0xFF, 0x80), new Color(0xC7, 0x7D, 0xFF, 0x80)),
+          TokenSemantic.ERROR,
+              new JBColor(new Color(0xFF, 0x3B, 0x3B, 0xB3), new Color(0xFF, 0x3B, 0x3B, 0xB3)));
 
   private NeonOverdriveEffects() {}
 
@@ -40,11 +47,8 @@ public final class NeonOverdriveEffects {
   }
 
   public static Color glowColor(TokenSemantic semantic, boolean gradientActive) {
-    Color color = glowColor(semantic);
-    List<Color> stops = gradientActive ? stopsFor(semantic) : null;
-    if (color == null || stops == null) return color;
-    Color first = stops.getFirst();
-    return new Color(first.getRed(), first.getGreen(), first.getBlue(), color.getAlpha());
+    return PaletteEffects.glowColor(
+        glowColor(semantic), gradientActive ? stopsFor(semantic) : null);
   }
 
   public static int glowRadius(TokenSemantic semantic) {
@@ -56,7 +60,9 @@ public final class NeonOverdriveEffects {
   }
 
   private static List<Color> colors(int first, int second) {
-    return List.of(new Color(first), new Color(second));
+    return List.of(
+        new JBColor(new Color(first), new Color(first)),
+        new JBColor(new Color(second), new Color(second)));
   }
 
   private static Map<Integer, TokenSemantic> colorsBySemantic() {

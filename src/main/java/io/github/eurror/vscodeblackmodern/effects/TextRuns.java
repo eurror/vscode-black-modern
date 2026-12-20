@@ -59,6 +59,7 @@ final class TextRuns {
   private final boolean rainyNoir;
   private final Font[][] asciiFonts = new Font[4][];
   private final Map<Integer, Font> otherFonts = new HashMap<>();
+
   private TextRuns(
       EditorEx editor,
       CharSequence text,
@@ -435,13 +436,13 @@ final class TextRuns {
       double expectedEnd = editor.offsetToPoint2D(segment.getLast().to(), false, true).getX();
       if (laidOut != null && Math.abs(expectedEnd - x) < 0.5) {
         for (Run run : laidOut) {
-          if (!isBlank(run.start(), run.end())) sink.add(run);
+          if (notBlank(run.start(), run.end())) sink.add(run);
         }
         return;
       }
       for (Piece piece : segment) {
         Run run = layoutAlone(piece, baseline);
-        if (run != null && !isBlank(run.start(), run.end())) sink.add(run);
+        if (run != null && notBlank(run.start(), run.end())) sink.add(run);
       }
     } finally {
       segment.clear();
@@ -480,11 +481,11 @@ final class TextRuns {
         : font.createGlyphVector(frc, chars);
   }
 
-  private boolean isBlank(int from, int to) {
+  private boolean notBlank(int from, int to) {
     for (int i = from; i < to; i++) {
-      if (!Character.isWhitespace(text.charAt(i))) return false;
+      if (!Character.isWhitespace(text.charAt(i))) return true;
     }
-    return true;
+    return false;
   }
 
   private Font fontFor(int codePoint, int style) {

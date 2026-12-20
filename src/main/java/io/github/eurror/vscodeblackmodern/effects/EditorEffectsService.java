@@ -27,9 +27,9 @@ public final class EditorEffectsService implements Disposable {
     settings = EffectsSettings.getInstance();
     MessageBusConnection connection =
         ApplicationManager.getApplication().getMessageBus().connect(this);
-    connection.subscribe(EffectsSettings.TOPIC, (EffectsSettings.Listener) this::refresh);
-    connection.subscribe(EditorColorsManager.TOPIC, scheme -> refresh());
-    connection.subscribe(PowerSaveMode.TOPIC, (PowerSaveMode.Listener) this::repaintAll);
+    connection.subscribe(EffectsSettings.TOPIC, this::refresh);
+    connection.subscribe(EditorColorsManager.TOPIC, _ -> refresh());
+    connection.subscribe(PowerSaveMode.TOPIC, this::repaintAll);
     for (Editor editor : EditorFactory.getInstance().getAllEditors()) attach(editor);
   }
 
