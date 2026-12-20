@@ -49,7 +49,7 @@
         parentId="appearance"
         id="io.github.eurror.vscodeblackmodern.effects"
         instance="io.github.eurror.vscodeblackmodern.effects.EffectsConfigurable"
-        displayName="VSCode Cyberpunk Effects"/>
+        displayName="VSCode Editor Effects"/>
     <editorFactoryListener implementation="io.github.eurror.vscodeblackmodern.effects.EditorEffectsListener"/>
 
   </extensions>

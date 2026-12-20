@@ -136,6 +136,104 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
             > 0);
   }
 
+  public void testChristmasNightEffectsAreEnabledByDefaultWithoutEnablingEveryScheme() {
+    EditorEx editor = createColoredEditor(CODE);
+    EditorColorsScheme christmas =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    christmas.setName(EffectsSettings.CHRISTMAS_NIGHT_SCHEME);
+    editor.setColorsScheme(christmas);
+    EffectsSettings settings = EffectsSettings.getInstance();
+    assertFalse(settings.snapshot().allSchemes);
+    assertTrue(settings.glowActive(editor));
+    assertTrue(settings.gradientActive(editor));
+
+    EffectsSettings.Values disabled = settings.snapshot();
+    disabled.glowEnabled = false;
+    disabled.gradientEnabled = false;
+    settings.update(disabled);
+    assertFalse(settings.glowActive(editor));
+    assertFalse(settings.gradientActive(editor));
+  }
+
+  public void testChristmasNightGradientOnlyRepaintsMappedSyntaxColors() {
+    String text = "keyword plain";
+    EditorEx editor = createColoredEditor(text);
+    EditorColorsScheme christmas =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    christmas.setName(EffectsSettings.CHRISTMAS_NIGHT_SCHEME);
+    editor.setColorsScheme(christmas);
+    editor.setBackgroundColor(new Color(0x0E1A15));
+    addTokenColor(editor, 0, 7, new Color(0xF25563));
+    addTokenColor(editor, 8, 13, new Color(0xE8E4D9));
+
+    BufferedImage plain =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = false;
+            });
+    BufferedImage gradient =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = true;
+              values.gradientPreset = "Candy Cane";
+            });
+
+    int start = editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 0)).x;
+    int split = editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 8)).x;
+    int end = editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 13)).x;
+    assertTrue(
+        "mapped keyword received no gradient",
+        countDifferent(plain, gradient, new Rectangle(start, 0, split - start, HEIGHT)) > 100);
+    assertEquals(
+        "plain text was altered by Christmas token gradients",
+        0,
+        countDifferent(plain, gradient, new Rectangle(split, 0, end - split, HEIGHT)));
+  }
+
+  public void testChristmasNightGlowOnlyUsesMappedSyntaxColors() {
+    EditorEx editor = createColoredEditor("keyword plain");
+    EditorColorsScheme christmas =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    christmas.setName(EffectsSettings.CHRISTMAS_NIGHT_SCHEME);
+    editor.setColorsScheme(christmas);
+    editor.setBackgroundColor(new Color(0x0E1A15));
+    addTokenColor(editor, 0, 7, new Color(0xF25563));
+    addTokenColor(editor, 8, 13, new Color(0xE8E4D9));
+
+    BufferedImage plain =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = false;
+            });
+    BufferedImage glow =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = true;
+              values.gradientEnabled = false;
+            });
+
+    int split = editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 8)).x;
+    int end = editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 13)).x;
+    assertTrue(
+        "mapped keyword received no glow",
+        countDifferent(plain, glow, new Rectangle(0, 0, split, HEIGHT)) > 100);
+    assertEquals(
+        "plain text received Christmas glow",
+        0,
+        countDifferent(plain, glow, new Rectangle(split, 0, end - split, HEIGHT)));
+  }
+
   public void testGradientRepaintsOnlyExistingInkWithoutLigatures() {
     assertGradientMatchesEditorLayout(false, AntialiasingType.GREYSCALE);
   }
@@ -1260,6 +1358,19 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
     return editor;
   }
 
+  private static void addTokenColor(EditorEx editor, int start, int end, Color color) {
+    TextAttributes attributes = new TextAttributes();
+    attributes.setForegroundColor(color);
+    editor
+        .getMarkupModel()
+        .addRangeHighlighter(
+            start,
+            end,
+            HighlighterLayer.SYNTAX + 2,
+            attributes,
+            HighlighterTargetArea.EXACT_RANGE);
+  }
+
   private static void addInlay(EditorEx editor, int offset) {
     Inlay<?> inlay =
         editor
@@ -1361,6 +1472,17 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
     int count = 0;
     for (int y = 0; y < a.getHeight(); y++) {
       for (int x = 0; x < a.getWidth(); x++) {
+        if (a.getRGB(x, y) != b.getRGB(x, y)) count++;
+      }
+    }
+    return count;
+  }
+
+  private static int countDifferent(BufferedImage a, BufferedImage b, Rectangle area) {
+    int count = 0;
+    Rectangle bounds = area.intersection(new Rectangle(0, 0, a.getWidth(), a.getHeight()));
+    for (int y = bounds.y; y < bounds.y + bounds.height; y++) {
+      for (int x = bounds.x; x < bounds.x + bounds.width; x++) {
         if (a.getRGB(x, y) != b.getRGB(x, y)) count++;
       }
     }

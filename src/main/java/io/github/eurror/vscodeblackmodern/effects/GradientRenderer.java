@@ -16,6 +16,7 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.jetbrains.annotations.NotNull;
 
@@ -56,6 +57,7 @@ final class GradientRenderer implements CustomHighlighterRenderer {
       frame = TextRuns.collect(editorEx, clip, frc);
     if (frame.runs().isEmpty()) return;
     int hueShift = settings.gradientHueShift();
+    boolean christmasNight = settings.christmasNightActive(editor);
     int ascent = editor.getAscent();
     int lineHeight = editor.getLineHeight();
     Graphics2D gg = (Graphics2D) g2.create();
@@ -65,9 +67,16 @@ final class GradientRenderer implements CustomHighlighterRenderer {
         double top = run.baseline() - ascent;
         if (!run.exact() || top > clip.getMaxY() || top + lineHeight < clip.y) continue;
         if (outsideHorizontalClip(run, clip)) continue;
-        Color target = shiftHue(run.color(), hueShift);
-        if (target.getRGB() == run.color().getRGB()) continue;
-        glyphCount += paintRun(frame, run, target, gg, clip);
+        List<Color> stops;
+        if (christmasNight) {
+          stops = ChristmasGradientPresets.stopsFor(settings.gradientPreset(), run.color());
+          if (stops == null) continue;
+        } else {
+          Color target = shiftHue(run.color(), hueShift);
+          if (target.getRGB() == run.color().getRGB()) continue;
+          stops = List.of(run.color(), target);
+        }
+        glyphCount += paintRun(frame, run, stops, gg, clip);
       }
     } finally {
       gg.dispose();
@@ -94,7 +103,7 @@ final class GradientRenderer implements CustomHighlighterRenderer {
   }
 
   private int paintRun(
-      TextRuns.Frame frame, TextRuns.Run run, Color target, Graphics2D g, Rectangle clip) {
+      TextRuns.Frame frame, TextRuns.Run run, List<Color> stops, Graphics2D g, Rectangle clip) {
     int[] wordOfChar = wordsOf(frame, run);
     int wordCount = 0;
     for (int word : wordOfChar) wordCount = Math.max(wordCount, word + 1);
@@ -139,7 +148,7 @@ final class GradientRenderer implements CustomHighlighterRenderer {
             || run.x() + bounds.getMinX() > clip.getMaxX() + margin) continue;
       }
       float progress = (float) Math.clamp((positions[2 * i] - wordStart[word]) / width, 0, 1);
-      Color color = mix(run.color(), target, progress);
+      Color color = mix(stops, progress, run.color().getAlpha());
       if (color.getRGB() == run.color().getRGB()) continue;
       g.setColor(color);
       GlyphVector single = singleGlyph(frame, run, i, frc);
@@ -178,11 +187,17 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     return wordOfChar;
   }
 
-  private static Color mix(Color from, Color to, float t) {
+  private static Color mix(List<Color> stops, float t, int alpha) {
+    float position = t * (stops.size() - 1);
+    int fromIndex = Math.min((int) position, stops.size() - 1);
+    int toIndex = Math.min(fromIndex + 1, stops.size() - 1);
+    float progress = position - fromIndex;
+    Color from = stops.get(fromIndex);
+    Color to = stops.get(toIndex);
     return new Color(
-        Math.round(from.getRed() + (to.getRed() - from.getRed()) * t),
-        Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * t),
-        Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * t),
-        from.getAlpha());
+        Math.round(from.getRed() + (to.getRed() - from.getRed()) * progress),
+        Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * progress),
+        Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * progress),
+        alpha);
   }
 }

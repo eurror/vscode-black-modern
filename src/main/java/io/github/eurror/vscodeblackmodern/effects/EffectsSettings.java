@@ -21,6 +21,7 @@ import org.jetbrains.annotations.NotNull;
     category = SettingsCategory.UI)
 public final class EffectsSettings implements PersistentStateComponent<EffectsSettings.Values> {
   public static final String CYBERPUNK_SCHEME = "VSCode Cyberpunk";
+  public static final String CHRISTMAS_NIGHT_SCHEME = "Christmas Night";
   public static final Topic<Listener> TOPIC =
       new Topic<>(Listener.class, Topic.BroadcastDirection.NONE);
 
@@ -38,6 +39,7 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
     public int glowOpacity = 60;
     public boolean gradientEnabled = true;
     public int gradientHueShift = 45;
+    public String gradientPreset = ChristmasGradientPresets.DEFAULT;
     public boolean allSchemes = false;
 
     Values copy() {
@@ -47,6 +49,7 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
       copy.glowOpacity = glowOpacity;
       copy.gradientEnabled = gradientEnabled;
       copy.gradientHueShift = gradientHueShift;
+      copy.gradientPreset = gradientPreset;
       copy.allSchemes = allSchemes;
       return copy;
     }
@@ -56,6 +59,8 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
       copy.glowRadius = Math.clamp(glowRadius, MIN_RADIUS, MAX_RADIUS);
       copy.glowOpacity = Math.clamp(glowOpacity, 0, 100);
       copy.gradientHueShift = Math.clamp(gradientHueShift, -MAX_HUE_SHIFT, MAX_HUE_SHIFT);
+      if (!ChristmasGradientPresets.contains(copy.gradientPreset))
+        copy.gradientPreset = ChristmasGradientPresets.DEFAULT;
       return copy;
     }
 
@@ -67,13 +72,20 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
           && glowOpacity == v.glowOpacity
           && gradientEnabled == v.gradientEnabled
           && gradientHueShift == v.gradientHueShift
+          && Objects.equals(gradientPreset, v.gradientPreset)
           && allSchemes == v.allSchemes;
     }
 
     @Override
     public int hashCode() {
       return Objects.hash(
-          glowEnabled, glowRadius, glowOpacity, gradientEnabled, gradientHueShift, allSchemes);
+          glowEnabled,
+          glowRadius,
+          glowOpacity,
+          gradientEnabled,
+          gradientHueShift,
+          gradientPreset,
+          allSchemes);
     }
   }
 
@@ -113,7 +125,13 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
   }
 
   boolean gradientActive(@NotNull Editor editor) {
-    return values.gradientEnabled && values.gradientHueShift != 0 && appliesTo(editor);
+    return values.gradientEnabled
+        && (values.gradientHueShift != 0 || christmasNight(editor))
+        && appliesTo(editor);
+  }
+
+  boolean christmasNightActive(@NotNull Editor editor) {
+    return appliesTo(editor) && christmasNight(editor);
   }
 
   int glowRadius() {
@@ -128,10 +146,19 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
     return values.gradientHueShift;
   }
 
+  @NotNull String gradientPreset() {
+    return values.gradientPreset;
+  }
+
   private boolean appliesTo(@NotNull Editor editor) {
     if (PowerSaveMode.isEnabled()) return false;
     if (values.allSchemes) return true;
     EditorColorsScheme scheme = editor.getColorsScheme();
-    return CYBERPUNK_SCHEME.equals(Scheme.getBaseName(scheme.getName()));
+    String name = Scheme.getBaseName(scheme.getName());
+    return CYBERPUNK_SCHEME.equals(name) || CHRISTMAS_NIGHT_SCHEME.equals(name);
+  }
+
+  private static boolean christmasNight(@NotNull Editor editor) {
+    return CHRISTMAS_NIGHT_SCHEME.equals(Scheme.getBaseName(editor.getColorsScheme().getName()));
   }
 }

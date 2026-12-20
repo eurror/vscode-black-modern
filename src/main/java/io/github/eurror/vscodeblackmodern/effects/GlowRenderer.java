@@ -5,6 +5,7 @@ import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
 import java.awt.AlphaComposite;
+import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -12,6 +13,10 @@ import java.awt.RenderingHints;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import org.jetbrains.annotations.NotNull;
 
 final class GlowRenderer implements CustomHighlighterRenderer {
@@ -24,6 +29,9 @@ final class GlowRenderer implements CustomHighlighterRenderer {
   private final GlowAtlas atlas;
   private final SharedFrame sharedFrame;
   private final PaintStats stats;
+  private final Map<TintedMask, BufferedImage> tintedMasks = new LinkedHashMap<>(64, 0.75f, true);
+
+  private record TintedMask(BufferedImage source, int color) {}
 
   GlowRenderer(EffectsSettings settings, GlowAtlas atlas, SharedFrame sharedFrame) {
     this.settings = settings;
@@ -42,6 +50,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     Rectangle clip = g2.getClipBounds();
     if (clip == null) return;
     long startNanos = System.nanoTime();
+    boolean christmasNight = settings.christmasNightActive(editor);
     int radius = settings.glowRadius();
     int padding = GlowAtlas.padding(radius);
     Rectangle area =
@@ -61,11 +70,16 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     Rectangle pending = null;
     int pendingRuns = 0;
     try {
-      gg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, settings.glowOpacity()));
+      gg.setComposite(
+          christmasNight
+              ? AlphaComposite.SrcOver
+              : AlphaComposite.getInstance(AlphaComposite.SRC_OVER, settings.glowOpacity()));
       gg.setRenderingHint(
           RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
       gg.scale(1 / scale, 1 / scale);
       for (TextRuns.Run run : frame.runs()) {
+        Color glowColor = christmasNight ? christmasGlowColor(editor, run.color()) : null;
+        if (christmasNight && glowColor == null) continue;
         GlyphVector glyphs = run.glyphs();
         int count = glyphs.getNumGlyphs();
         int[] codes = glyphs.getGlyphCodes(0, count, null);
@@ -90,8 +104,9 @@ final class GlowRenderer implements CustomHighlighterRenderer {
           }
           if (mask == null) continue;
           double top = run.baseline() + positions[2 * from + 1];
+          BufferedImage glow = christmasNight ? tinted(mask.image(), glowColor) : mask.image();
           gg.drawImage(
-              mask.image(),
+              glow,
               (int) Math.round(left * scale) + mask.dx(),
               (int) Math.round(top * scale) + mask.dy(),
               null);
@@ -111,6 +126,34 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     }
     if (pending != null) atlas.repaintWhenReady(editor.getContentComponent(), pending);
     stats.record(startNanos, drawn);
+  }
+
+  private Color christmasGlowColor(Editor editor, Color syntaxColor) {
+    Color glow = ChristmasGradientPresets.glowColor(syntaxColor);
+    if (glow == null || !settings.gradientActive(editor)) return glow;
+    List<Color> stops =
+        ChristmasGradientPresets.stopsFor(settings.gradientPreset(), syntaxColor);
+    if (stops == null) return glow;
+    Color first = stops.getFirst();
+    return new Color(first.getRed(), first.getGreen(), first.getBlue(), glow.getAlpha());
+  }
+
+  private BufferedImage tinted(BufferedImage source, Color color) {
+    TintedMask key = new TintedMask(source, color.getRGB());
+    BufferedImage cached = tintedMasks.get(key);
+    if (cached != null) return cached;
+    BufferedImage result =
+        new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
+    for (int y = 0; y < source.getHeight(); y++) {
+      for (int x = 0; x < source.getWidth(); x++) {
+        int sourceAlpha = source.getRGB(x, y) >>> 24;
+        int alpha = (sourceAlpha * color.getAlpha() + 127) / 255;
+        result.setRGB(x, y, (alpha << 24) | (color.getRGB() & 0xFFFFFF));
+      }
+    }
+    if (tintedMasks.size() >= 256) tintedMasks.clear();
+    tintedMasks.put(key, result);
+    return result;
   }
 
   private static boolean inks(CharSequence text, TextRuns.Run run, int[] codes, int index) {

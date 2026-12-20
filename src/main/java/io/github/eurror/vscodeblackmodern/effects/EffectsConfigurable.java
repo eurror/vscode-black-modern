@@ -8,6 +8,7 @@ import com.intellij.util.ui.UIUtil;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
+import javax.swing.JComboBox;
 import javax.swing.SpinnerNumberModel;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
@@ -18,12 +19,14 @@ final class EffectsConfigurable implements Configurable {
   private JSpinner glowOpacity;
   private JBCheckBox gradientEnabled;
   private JSpinner gradientHueShift;
+  private JComboBox<String> gradientPreset;
+  private ChristmasGradientPresets.Preview gradientPreview;
   private JBCheckBox allSchemes;
   private JPanel panel;
 
   @Override
   public @Nls String getDisplayName() {
-    return "VSCode Cyberpunk Effects";
+    return "VSCode Editor Effects";
   }
 
   @Override
@@ -38,6 +41,9 @@ final class EffectsConfigurable implements Configurable {
         new JSpinner(
             new SpinnerNumberModel(
                 45, -EffectsSettings.MAX_HUE_SHIFT, EffectsSettings.MAX_HUE_SHIFT, 5));
+    gradientPreset = new JComboBox<>(ChristmasGradientPresets.names().toArray(String[]::new));
+    gradientPreview = new ChristmasGradientPresets.Preview();
+    gradientPreset.addActionListener(e -> gradientPreview.setPreset((String) gradientPreset.getSelectedItem()));
     allSchemes =
         new JBCheckBox("Apply to every color scheme, not only " + EffectsSettings.CYBERPUNK_SCHEME);
     glowEnabled.addItemListener(e -> updateEnabledState());
@@ -46,13 +52,16 @@ final class EffectsConfigurable implements Configurable {
         FormBuilder.createFormBuilder()
             .addComponent(glowEnabled)
             .addLabeledComponent("Glow radius (px):", glowRadius)
-            .addLabeledComponent("Glow opacity (%):", glowOpacity)
+            .addLabeledComponent("Cyberpunk glow opacity (%):", glowOpacity)
             .addSeparator()
             .addComponent(gradientEnabled)
-            .addLabeledComponent("Gradient hue shift (°):", gradientHueShift)
+            .addLabeledComponent("Christmas Night gradient preset:", gradientPreset)
+            .addLabeledComponent("Gradient preview:", gradientPreview)
+            .addLabeledComponent("Cyberpunk gradient hue shift (°):", gradientHueShift)
             .addComponent(
                 new JBLabel(
-                    "Each token starts in its own syntax color and shifts hue towards its end.",
+                    "Christmas Night uses token-specific preset stops and fixed RGBA glow colors. "
+                        + "The Islands theme API only supports solid UI accents; Garland is preview-only.",
                     UIUtil.ComponentStyle.SMALL,
                     UIUtil.FontColor.BRIGHTER))
             .addSeparator()
@@ -86,6 +95,8 @@ final class EffectsConfigurable implements Configurable {
     glowOpacity.setValue(values.glowOpacity);
     gradientEnabled.setSelected(values.gradientEnabled);
     gradientHueShift.setValue(values.gradientHueShift);
+    gradientPreset.setSelectedItem(values.gradientPreset);
+    gradientPreview.setPreset(values.gradientPreset);
     allSchemes.setSelected(values.allSchemes);
     updateEnabledState();
   }
@@ -102,6 +113,7 @@ final class EffectsConfigurable implements Configurable {
     values.glowOpacity = (Integer) glowOpacity.getValue();
     values.gradientEnabled = gradientEnabled.isSelected();
     values.gradientHueShift = (Integer) gradientHueShift.getValue();
+    values.gradientPreset = (String) gradientPreset.getSelectedItem();
     values.allSchemes = allSchemes.isSelected();
     return values.normalized();
   }
@@ -110,5 +122,6 @@ final class EffectsConfigurable implements Configurable {
     glowRadius.setEnabled(glowEnabled.isSelected());
     glowOpacity.setEnabled(glowEnabled.isSelected());
     gradientHueShift.setEnabled(gradientEnabled.isSelected());
+    gradientPreset.setEnabled(gradientEnabled.isSelected());
   }
 }
