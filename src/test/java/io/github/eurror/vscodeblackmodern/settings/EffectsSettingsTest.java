@@ -24,8 +24,8 @@ public class EffectsSettingsTest extends TestCase {
     for (Consumer<EffectsSettings.Values> change : changes) {
       EffectsSettings.Values different = original.copy();
       change.accept(different);
-      assertFalse(original.equals(different));
-      assertFalse(different.equals(original));
+      org.junit.Assert.assertNotEquals(original, different);
+      org.junit.Assert.assertNotEquals(different, original);
     }
   }
 

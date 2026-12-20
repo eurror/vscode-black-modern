@@ -1,45 +1,31 @@
 package io.github.eurror.vscodeblackmodern.effects;
 
+import com.google.gson.JsonParser;
 import com.intellij.ide.plugins.DynamicPlugins;
 import com.intellij.ide.plugins.PluginMainDescriptor;
 import com.intellij.ide.plugins.PluginManagerCore;
-import com.intellij.ide.ui.UITheme;
 import com.intellij.openapi.editor.colors.EditorColorsManager;
 import com.intellij.openapi.editor.colors.EditorColorsScheme;
-import com.intellij.openapi.editor.colors.impl.EditorColorsManagerImplKt;
 import com.intellij.openapi.extensions.PluginId;
-import com.intellij.openapi.options.SchemeManager;
+import com.intellij.openapi.util.JDOMUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import java.awt.Color;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.List;
-import javax.xml.parsers.DocumentBuilderFactory;
-import kotlin.sequences.SequencesKt;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
+import java.util.Map;
+import org.jdom.Element;
 
 public class ThemeSwitchTest extends BasePlatformTestCase {
-  public void testRegisteredThemeResourcesExist() throws Exception {
+  private Element extensions() throws Exception {
     try (InputStream descriptor = getClass().getResourceAsStream("/META-INF/plugin.xml")) {
       assertNotNull(descriptor);
-      Element root =
-          DocumentBuilderFactory.newInstance()
-              .newDocumentBuilder()
-              .parse(descriptor)
-              .getDocumentElement();
-      for (String extension : List.of("bundledColorScheme", "themeProvider")) {
-        NodeList resources = root.getElementsByTagName(extension);
-        assertTrue(resources.getLength() > 0);
-        for (int i = 0; i < resources.getLength(); i++) {
-          String path = ((Element) resources.item(i)).getAttribute("path");
-          assertNotNull(path, getClass().getResource(path));
-        }
-      }
+      return JDOMUtil.load(descriptor).getChild("extensions");
     }
   }
 
+  // Only the IDE's internal validator can check the loaded plugin; this test is not packaged.
+  @SuppressWarnings("JetBrainsInternalApiUsage")
   public void testPluginIsEligibleForUnloadingWithoutRestart() {
     var plugin = PluginManagerCore.getPlugin(PluginId.getId("io.github.eurror.vscodeblackmodern"));
     assertTrue(plugin instanceof PluginMainDescriptor);
@@ -48,64 +34,38 @@ public class ThemeSwitchTest extends BasePlatformTestCase {
     assertNull(reason, reason);
   }
 
-  public void testRainyNoirThemeProviderReferencesItsRegisteredEditorScheme() throws Exception {
-    String path = "/theme/rainy-noir/vscode_rainy_noir_islands.theme.json";
-    try (InputStream input = getClass().getResourceAsStream(path)) {
-      assertNotNull(path, input);
-      UITheme theme = UITheme.Companion.loadTempThemeFromJson(input, "Rainy Noir test");
-      assertEquals("Rainy Noir", theme.getEditorSchemeId());
-      String plugin;
-      try (InputStream descriptor = getClass().getResourceAsStream("/META-INF/plugin.xml")) {
-        assertNotNull(descriptor);
-        plugin = new String(descriptor.readAllBytes(), StandardCharsets.UTF_8);
-      }
-      assertTrue(plugin.contains("<bundledColorScheme id=\"Rainy Noir\""));
-      assertTrue(plugin.contains("/theme/rainy-noir/vscode_rainy_noir.xml"));
-      try (InputStream scheme =
-          getClass().getResourceAsStream("/theme/rainy-noir/vscode_rainy_noir.xml")) {
-        assertNotNull(scheme);
-        assertEquals(
-            theme.getEditorSchemeId(),
-            DocumentBuilderFactory.newInstance()
-                .newDocumentBuilder()
-                .parse(scheme)
-                .getDocumentElement()
-                .getAttribute("name"));
-      }
-    }
-  }
-
   public void testPreviewResolvesBundledEditorSchemes() throws Exception {
-    for (Theme expected :
-        List.of(
-            new Theme("black", "black", "VSCode Black", new Color(0x000000)),
-            new Theme("christmas", "christmas_night", "Christmas Night", new Color(0x0E1A15)),
-            new Theme("rainy-noir", "rainy_noir", "Rainy Noir", new Color(0x0F1113)),
-            new Theme("neon-overdrive", "neon_overdrive", "Neon Overdrive", new Color(0x0D0B1A)))) {
-      String path =
-          "/theme/" + expected.directory() + "/vscode_" + expected.file() + "_islands.theme.json";
+    Element extensions = extensions();
+    Map<String, Color> backgrounds =
+        Map.of(
+            "VSCode Black", new Color(0x000000),
+            "Christmas Night", new Color(0x0E1A15),
+            "Rainy Noir", new Color(0x0F1113),
+            "Neon Overdrive", new Color(0x0D0B1A));
+    Map<String, String> schemes = new HashMap<>();
+    for (Element entry : extensions.getChildren("bundledColorScheme")) {
+      assertNull(schemes.put(entry.getAttributeValue("id"), entry.getAttributeValue("path")));
+    }
+    assertEquals(backgrounds.keySet(), schemes.keySet());
+    for (Element provider : extensions.getChildren("themeProvider")) {
+      String path = provider.getAttributeValue("path");
       try (InputStream input = getClass().getResourceAsStream(path)) {
-        assertNotNull(input);
-        UITheme theme = UITheme.Companion.loadTempThemeFromJson(input, "Temp theme");
-        assertEquals(expected.scheme(), theme.getEditorSchemeId());
-        EditorColorsScheme scheme = null;
-        for (SchemeManager.LoadBundleSchemeRequest<EditorColorsScheme> request :
-            SequencesKt.asIterable(
-                EditorColorsManagerImplKt.createLoadBundledSchemeRequests(
-                    new HashMap<>(),
-                    true,
-                    name -> EditorColorsManager.getInstance().getScheme(name)))) {
-          if (request.getPluginId().getIdString().equals("io.github.eurror.vscodeblackmodern")
-              && request.getSchemeKey().equals(theme.getEditorSchemeId())) {
-            scheme = request.createScheme();
-            break;
-          }
+        assertNotNull(path, input);
+        String json = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        String schemeId =
+            JsonParser.parseString(json).getAsJsonObject().get("editorScheme").getAsString();
+        String schemePath = schemes.remove(schemeId);
+        assertNotNull(path, schemePath);
+        try (InputStream xml = getClass().getResourceAsStream(schemePath)) {
+          assertNotNull(schemePath, xml);
+          EditorColorsScheme scheme =
+              (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+          scheme.readExternal(JDOMUtil.load(xml));
+          assertEquals(path, schemeId, scheme.getName());
+          assertEquals(path, backgrounds.get(schemeId), scheme.getDefaultBackground());
         }
-        assertNotNull(path, scheme);
-        assertEquals(path, expected.background(), scheme.getDefaultBackground());
       }
     }
+    assertTrue("Unreferenced schemes: " + schemes, schemes.isEmpty());
   }
-
-  private record Theme(String directory, String file, String scheme, Color background) {}
 }

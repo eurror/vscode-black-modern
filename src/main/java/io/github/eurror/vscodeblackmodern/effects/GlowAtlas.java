@@ -1,25 +1,20 @@
 package io.github.eurror.vscodeblackmodern.effects;
 
 import com.intellij.openapi.diagnostic.Logger;
-import java.awt.Color;
+import com.intellij.util.ui.ImageUtil;
 import java.awt.Font;
-import java.awt.Graphics2D;
 import java.awt.Rectangle;
-import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
-import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
-import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferByte;
 import java.io.Serial;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.LinkedBlockingDeque;
@@ -31,30 +26,32 @@ import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import org.jetbrains.annotations.TestOnly;
+import org.jspecify.annotations.NonNull;
 
 final class GlowAtlas {
-  static final Mask PENDING = new Mask(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
+  static final int MAX_WORD_GLYPHS = 32;
+  static final GlowMask PENDING =
+      new GlowMask(ImageUtil.createImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
   private static final Logger LOG = Logger.getInstance(GlowAtlas.class);
   private static final long MAX_MASK_BYTES = 64L << 20;
   private static final int MAX_CACHE_ENTRIES = 16_384;
   private static final int MAX_PENDING = 256;
   private static final long MAX_QUEUE_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
-  private static final int MAX_RASTER_DIMENSION = 2048;
-  private static final long MAX_RASTER_PIXELS = 1L << 20;
   private static final int REPAINT_DELAY_MS = 25;
-  private static final float GAIN = 2.5f;
   private static final FontRenderContext OUTLINE_FRC = new FontRenderContext(null, true, true);
-  private static final Mask NO_MASK =
-      new Mask(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
-  private final Map<Key, Mask> masks = new LinkedHashMap<>(512, 0.75f, true);
+  private static final GlowMask NO_MASK =
+      new GlowMask(ImageUtil.createImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
+  private final SequencedMap<Key, GlowMask> masks = new LinkedHashMap<>(512, 0.75f, true);
   private final Set<Key> pending = new HashSet<>();
+  private final Key[] probes = new Key[MAX_WORD_GLYPHS + 1];
   private final Map<JComponent, Rectangle> waiting = new WeakHashMap<>();
   private final AtomicBoolean repaintScheduled = new AtomicBoolean();
   private final ThreadPoolExecutor executor;
-  private final Timer repaintTimer = new Timer(REPAINT_DELAY_MS, event -> repaintWaiting());
+  private final Timer repaintTimer = new Timer(REPAINT_DELAY_MS, _ -> repaintWaiting());
   private long bytes;
   private long generation;
   private boolean closed;
+
   GlowAtlas() {
     this(
         new ThreadPoolExecutor(
@@ -69,6 +66,7 @@ final class GlowAtlas {
               return thread;
             }));
   }
+
   GlowAtlas(ThreadPoolExecutor executor) {
     this.executor = executor;
     executor.allowCoreThreadTimeOut(true);
@@ -76,7 +74,7 @@ final class GlowAtlas {
   }
 
   static int padding(int radius) {
-    return (int) Math.ceil(1.5 * radius) + 1;
+    return GlowMask.kernelRadius(radius, 1) + 1;
   }
 
   private static Shape outline(Key key, String chars, double scale) {
@@ -90,86 +88,18 @@ final class GlowAtlas {
     return vector.getOutline();
   }
 
-  private static boolean safeRaster(Rectangle2D bounds, double scale, int radius) {
-    if (!Double.isFinite(bounds.getX())
-        || !Double.isFinite(bounds.getY())
-        || !Double.isFinite(bounds.getWidth())
-        || !Double.isFinite(bounds.getHeight())) return false;
-    double padding = Math.ceil(1.5 * radius * scale);
-    double width = Math.ceil(bounds.getWidth() * scale) + 2 * padding + 2;
-    double height = Math.ceil(bounds.getHeight() * scale) + 2 * padding + 2;
-    return width > 0
-        && height > 0
-        && width <= MAX_RASTER_DIMENSION
-        && height <= MAX_RASTER_DIMENSION
-        && width * height <= MAX_RASTER_PIXELS;
-  }
-
-  private static Mask render(Shape outline, double scale, int radius, int rgb) {
-    Shape device = AffineTransform.getScaleInstance(scale, scale).createTransformedShape(outline);
-    Rectangle bounds = device.getBounds();
-    if (bounds.isEmpty()) return NO_MASK;
-    double sigma = radius * scale / 2;
-    int kernelRadius = (int) Math.ceil(3 * sigma);
-    int width = bounds.width + 2 * kernelRadius;
-    int height = bounds.height + 2 * kernelRadius;
-
-    BufferedImage coverage = new BufferedImage(width, height, BufferedImage.TYPE_BYTE_GRAY);
-    Graphics2D g = coverage.createGraphics();
-    try {
-      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      g.setColor(Color.WHITE);
-      g.translate(kernelRadius - bounds.x, kernelRadius - bounds.y);
-      g.fill(device);
-    } finally {
-      g.dispose();
-    }
-
-    byte[] pixels = ((DataBufferByte) coverage.getRaster().getDataBuffer()).getData();
-    float[] alpha = new float[pixels.length];
-    for (int i = 0; i < pixels.length; i++) alpha[i] = (pixels[i] & 0xFF) / 255f;
-    float[] blurred = GaussianBlur.blur(alpha, width, height, sigma, kernelRadius);
-
-    int red = rgb >> 16 & 0xFF;
-    int green = rgb >> 8 & 0xFF;
-    int blue = rgb & 0xFF;
-    int[] premultiplied = new int[blurred.length];
-    for (int i = 0; i < blurred.length; i++) {
-      int a = Math.round(Math.clamp(blurred[i] * GAIN, 0f, 1f) * 255);
-      premultiplied[i] =
-          a << 24
-              | (red * a + 127) / 255 << 16
-              | (green * a + 127) / 255 << 8
-              | (blue * a + 127) / 255;
-    }
-    BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
-    image.getRaster().setDataElements(0, 0, width, height, premultiplied);
-    return new Mask(image, bounds.x - kernelRadius, bounds.y - kernelRadius);
-  }
-
-  synchronized Mask word(
-      CharSequence text, TextRuns.Run run, int from, int to, double scale, int radius) {
+  synchronized GlowMask word(
+      CharSequence text, TextRuns.Run run, int from, int to, double scale, int radius, int argb) {
     if (closed || !Double.isFinite(scale) || scale <= 0 || from >= to) return null;
     GlyphVector glyphs = run.glyphs();
     int count = to - from;
-    int[] codes = glyphs.getGlyphCodes(from, count, null);
-    float[] points = glyphs.getGlyphPositions(from, count, null);
-    int[] positions = new int[2 * count];
-    for (int i = 0; i < count; i++) {
-      positions[2 * i] = (int) Math.round((points[2 * i] - points[0]) * scale);
-      positions[2 * i + 1] = (int) Math.round((points[2 * i + 1] - points[1]) * scale);
-    }
-    Key key =
-        new Key(
-            run.font(),
-            codes,
-            positions,
-            run.color().getRGB() & 0xFFFFFF,
-            (int) Math.round(scale * 100),
-            radius);
-    Mask mask = masks.get(key);
+    Key key = count <= MAX_WORD_GLYPHS ? probe(count) : new Key(count);
+    key.prepare(run, from, scale, radius, argb);
+    GlowMask mask = masks.get(key);
     if (mask != null) return mask == NO_MASK ? null : mask;
     if (pending.contains(key) || pending.size() >= MAX_PENDING) return PENDING;
+    // Transfer ownership before publishing. Pending and cached keys are never reused as probes.
+    if (count <= MAX_WORD_GLYPHS) probes[count] = null;
     int charFrom = run.start() + glyphs.getGlyphCharIndex(from);
     int charTo =
         to < glyphs.getNumGlyphs() ? run.start() + glyphs.getGlyphCharIndex(to) : run.end();
@@ -185,10 +115,16 @@ final class GlowAtlas {
     return PENDING;
   }
 
+  private Key probe(int count) {
+    if (probes[count] == null) probes[count] = new Key(count);
+    return probes[count];
+  }
+
   synchronized void clear() {
     generation++;
     executor.getQueue().clear();
     pending.clear();
+    Arrays.fill(probes, null);
     masks.clear();
     bytes = 0;
     waiting.clear();
@@ -235,13 +171,11 @@ final class GlowAtlas {
         return;
       }
     }
-    Mask mask;
+    GlowMask mask;
     try {
       Shape outline = outline(key, chars, scale);
-      mask =
-          safeRaster(outline.getBounds2D(), scale, key.radius)
-              ? render(outline, scale, key.radius, key.rgb)
-              : NO_MASK;
+      mask = GlowMask.render(outline, scale, key.radius, key.argb);
+      if (mask == null) mask = NO_MASK;
     } catch (RuntimeException exception) {
       LOG.warn("Unable to render glow mask", exception);
       mask = NO_MASK;
@@ -254,14 +188,12 @@ final class GlowAtlas {
     scheduleRepaint();
   }
 
-  private void put(Key key, Mask mask) {
-    Mask previous = masks.put(key, mask);
+  private void put(Key key, GlowMask mask) {
+    GlowMask previous = masks.put(key, mask);
     if (previous != null) bytes -= previous.bytes();
     bytes += mask.bytes();
-    Iterator<Mask> iterator = masks.values().iterator();
-    while ((bytes > MAX_MASK_BYTES || masks.size() > MAX_CACHE_ENTRIES) && iterator.hasNext()) {
-      bytes -= iterator.next().bytes();
-      iterator.remove();
+    while (bytes > MAX_MASK_BYTES || masks.size() > MAX_CACHE_ENTRIES) {
+      bytes -= masks.pollFirstEntry().getValue().bytes();
     }
   }
 
@@ -288,32 +220,37 @@ final class GlowAtlas {
     ready.forEach(JComponent::repaint);
   }
 
-  record Mask(BufferedImage image, int dx, int dy) {
-    long bytes() {
-      return 4L * image.getWidth() * image.getHeight();
-    }
-  }
-
+  // The pending set and the atlas share this key. Hash the glyph arrays once, by content.
   private static final class Key {
-    private final Font font;
+    private Font font;
     private final int[] glyphs;
     private final int[] positions;
-    private final int rgb;
-    private final int scalePercent;
-    private final int radius;
-    private final int hash;
+    private int argb;
+    private int scalePercent;
+    private int radius;
+    private int hash;
 
-    Key(Font font, int[] glyphs, int[] positions, int rgb, int scalePercent, int radius) {
-      this.font = font;
-      this.glyphs = glyphs;
-      this.positions = positions;
-      this.rgb = rgb;
-      this.scalePercent = scalePercent;
+    Key(int count) {
+      glyphs = new int[count];
+      positions = new int[2 * count];
+    }
+
+    void prepare(TextRuns.Run run, int from, double scale, int radius, int argb) {
+      font = run.font();
+      run.glyphs().getGlyphCodes(from, glyphs.length, glyphs);
+      float[] points = run.positions();
+      int origin = 2 * from;
+      for (int i = 0; i < positions.length; i += 2) {
+        positions[i] = (int) Math.round((points[origin + i] - points[origin]) * scale);
+        positions[i + 1] = (int) Math.round((points[origin + i + 1] - points[origin + 1]) * scale);
+      }
+      this.argb = argb;
+      scalePercent = (int) Math.round(scale * 100);
       this.radius = radius;
       int h = font.hashCode();
       h = 31 * h + Arrays.hashCode(glyphs);
       h = 31 * h + Arrays.hashCode(positions);
-      h = 31 * h + rgb;
+      h = 31 * h + argb;
       h = 31 * h + scalePercent;
       this.hash = 31 * h + radius;
     }
@@ -322,7 +259,7 @@ final class GlowAtlas {
     public boolean equals(Object o) {
       return o instanceof Key key
           && hash == key.hash
-          && rgb == key.rgb
+          && argb == key.argb
           && scalePercent == key.scalePercent
           && radius == key.radius
           && Arrays.equals(glyphs, key.glyphs)
@@ -344,7 +281,7 @@ final class GlowAtlas {
     }
 
     @Override
-    public boolean offer(Runnable task) {
+    public boolean offer(@NonNull Runnable task) {
       return offerFirst(task);
     }
   }

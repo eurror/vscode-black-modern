@@ -24,7 +24,6 @@
     "borderTransparent": "#000000",
     "separator": "#000000",
     "focus": "#24648D",
-    "focusBorder": "#000000",
     "focusButton": "#245F84",
     "focusAccent": "#45A1F4",
     "focusError": "#843937",

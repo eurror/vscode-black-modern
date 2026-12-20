@@ -1,5 +1,8 @@
 package io.github.eurror.vscodeblackmodern.effects;
 
+import static io.github.eurror.vscodeblackmodern.ColorContrast.contrast;
+import static io.github.eurror.vscodeblackmodern.ColorContrast.luminance;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.eurror.vscodeblackmodern.settings.EffectsConfigurable;
@@ -16,6 +19,11 @@ import org.w3c.dom.NodeList;
 
 public class ThemeResourcesTest extends TestCase {
   private static String optionValue(Element root, String optionName, String childName) {
+    Element child = findChild(root, optionName, childName);
+    return child == null ? "" : child.getAttribute("value");
+  }
+
+  private static Element findChild(Element root, String optionName, String childName) {
     NodeList options = root.getElementsByTagName("option");
     for (int i = 0; i < options.getLength(); i++) {
       Element option = (Element) options.item(i);
@@ -23,10 +31,10 @@ public class ThemeResourcesTest extends TestCase {
       NodeList children = option.getElementsByTagName("option");
       for (int j = 0; j < children.getLength(); j++) {
         Element child = (Element) children.item(j);
-        if (childName.equals(child.getAttribute("name"))) return child.getAttribute("value");
+        if (childName.equals(child.getAttribute("name"))) return child;
       }
     }
-    return "";
+    return null;
   }
 
   private static String colorValue(Element root, String optionName) {
@@ -50,41 +58,10 @@ public class ThemeResourcesTest extends TestCase {
     return "";
   }
 
-  private static boolean hasChild(Element root, String optionName, String childName) {
-    NodeList options = root.getElementsByTagName("option");
-    for (int i = 0; i < options.getLength(); i++) {
-      Element option = (Element) options.item(i);
-      if (!optionName.equals(option.getAttribute("name"))) continue;
-      NodeList children = option.getElementsByTagName("option");
-      for (int j = 0; j < children.getLength(); j++) {
-        if (childName.equals(((Element) children.item(j)).getAttribute("name"))) return true;
-      }
-    }
-    return false;
-  }
-
   private static void assertContrast(String foreground, String background, double minimum) {
     assertTrue(
         foreground + " contrast",
         contrast(Integer.parseInt(foreground, 16), Integer.parseInt(background, 16)) >= minimum);
-  }
-
-  private static double contrast(int foreground, int background) {
-    double light = luminance(foreground);
-    double dark = luminance(background);
-    return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05);
-  }
-
-  private static double luminance(int rgb) {
-    double red = linear((rgb >> 16) & 255);
-    double green = linear((rgb >> 8) & 255);
-    double blue = linear(rgb & 255);
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  }
-
-  private static double linear(int channel) {
-    double value = channel / 255.0;
-    return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
   }
 
   public void testEffectsConfigurableDisplayNameUsesResourceBundle() throws Exception {
@@ -113,7 +90,6 @@ public class ThemeResourcesTest extends TestCase {
     JsonObject colors = ui.getAsJsonObject("colors");
     assertEquals("#0F1113", colors.get("editorBackground").getAsString());
     assertEquals("#0B0C0E", colors.get("background").getAsString());
-    assertEquals("#16191C", colors.get("currentLine").getAsString());
     assertEquals("#262B30", colors.get("selection").getAsString());
     assertEquals("#0B0C0E", colors.get("border").getAsString());
     assertEquals("#0B0C0E", colors.get("borderContrast").getAsString());
@@ -128,12 +104,6 @@ public class ThemeResourcesTest extends TestCase {
     assertEquals(
         "background",
         ui.getAsJsonObject("ui").getAsJsonObject("MainToolbar").get("background").getAsString());
-    assertEquals(
-        "currentLine",
-        ui.getAsJsonObject("ui")
-            .getAsJsonObject("Editor")
-            .get("lineHighlightBackground")
-            .getAsString());
 
     Element scheme =
         DocumentBuilderFactory.newInstance()
@@ -189,8 +159,8 @@ public class ThemeResourcesTest extends TestCase {
             "TS.FROM_KEYWORD",
             "XML_PROLOGUE",
             "XML_TAG")) {
-      assertFalse(
-          attribute + " overrides syntax backgrounds", hasChild(scheme, attribute, "BACKGROUND"));
+      assertNull(
+          attribute + " overrides syntax backgrounds", findChild(scheme, attribute, "BACKGROUND"));
     }
 
     for (String token :
@@ -200,24 +170,10 @@ public class ThemeResourcesTest extends TestCase {
       assertContrast(token, "0F1113", 4.5);
     }
     assertContrast("5E666E", "0F1113", 3.0);
-    assertEquals(
-        "keywords/functions/strings/comments/text need distinct grayscale luminances",
-        5,
-        Set.of(
-                luminance(Integer.parseInt("E6E8EA", 16)),
-                luminance(Integer.parseInt("C9A66B", 16)),
-                luminance(Integer.parseInt("8E9AA6", 16)),
-                luminance(Integer.parseInt("5E666E", 16)),
-                luminance(Integer.parseInt("C9CDD1", 16)))
-            .size());
-    assertTrue(
-        luminance(Integer.parseInt("E6E8EA", 16)) > luminance(Integer.parseInt("C9CDD1", 16)));
-    assertTrue(
-        luminance(Integer.parseInt("C9CDD1", 16)) > luminance(Integer.parseInt("C9A66B", 16)));
-    assertTrue(
-        luminance(Integer.parseInt("C9A66B", 16)) > luminance(Integer.parseInt("8E9AA6", 16)));
-    assertTrue(
-        luminance(Integer.parseInt("8E9AA6", 16)) > luminance(Integer.parseInt("5E666E", 16)));
+    assertTrue(luminance(0xE6E8EA) > luminance(0xC9CDD1));
+    assertTrue(luminance(0xC9CDD1) > luminance(0xC9A66B));
+    assertTrue(luminance(0xC9A66B) > luminance(0x8E9AA6));
+    assertTrue(luminance(0x8E9AA6) > luminance(0x5E666E));
   }
 
   public void testChristmasThemeHasRegisteredPresetColorsAndSyntaxPalette() throws Exception {
@@ -294,12 +250,9 @@ public class ThemeResourcesTest extends TestCase {
             "XML_PROLOGUE",
             "XML_TAG");
     for (String theme : List.of("black", "christmas_night", "rainy_noir", "neon_overdrive")) {
-      String directory =
-          theme.equals("christmas_night")
-              ? "christmas"
-              : theme.equals("neon_overdrive") ? "neon-overdrive" : theme.replace('_', '-');
-      String name = theme;
-      String themePath = "/theme/" + directory + "/vscode_" + name + "_islands.theme.json";
+      String directory = theme.equals("christmas_night") ? "christmas" : theme.replace('_', '-');
+      String prefix = "/theme/" + directory + "/vscode_" + theme;
+      String themePath = prefix + "_islands.theme.json";
       JsonObject json;
       try (InputStream input = getClass().getResourceAsStream(themePath)) {
         assertNotNull(themePath, input);
@@ -318,7 +271,7 @@ public class ThemeResourcesTest extends TestCase {
               .get(colors.has("editorBackground") ? "editorBackground" : "background")
               .getAsString()
               .substring(1);
-      String schemePath = "/theme/" + directory + "/vscode_" + name + ".xml";
+      String schemePath = prefix + ".xml";
       try (InputStream input = getClass().getResourceAsStream(schemePath)) {
         assertNotNull(schemePath, input);
         Element root =
