@@ -83,7 +83,12 @@ public class ThemeSwitchTest extends BasePlatformTestCase {
         List.of(
             new Theme("black", "black", "VSCode Black", new Color(0x000000)),
             new Theme("christmas", "christmas_night", "Christmas Night", new Color(0x0E1A15)),
-            new Theme("rainy-noir", "rainy_noir", "Rainy Noir", new Color(0x0F1113)))) {
+            new Theme("rainy-noir", "rainy_noir", "Rainy Noir", new Color(0x0F1113)),
+            new Theme(
+                "neon-overdrive",
+                "neon_overdrive",
+                "Neon Overdrive",
+                new Color(0x0D0B1A)))) {
       String path =
           "/theme/" + expected.directory() + "/vscode_" + expected.file() + "_islands.theme.json";
       try (InputStream input = getClass().getResourceAsStream(path)) {

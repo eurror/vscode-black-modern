@@ -64,6 +64,7 @@ final class EffectsConfigurable implements Configurable {
                 new JBLabel(
                     "Christmas Night uses token-specific preset stops and fixed RGBA glow colors. "
                         + "Rainy Noir uses fixed semantic gradients, selective glow, and diagnostic-only error effects. "
+                                + "Neon Overdrive uses full cyberpunk semantic gradients and fixed RGBA glow. "
                         + "The Islands theme API only supports solid UI accents; Garland is preview-only.",
                     UIUtil.ComponentStyle.SMALL,
                     UIUtil.FontColor.BRIGHTER))

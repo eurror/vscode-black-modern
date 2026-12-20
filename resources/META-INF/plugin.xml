@@ -6,10 +6,10 @@
   <vendor url="https://github.com/eurror">Evr Olzhobai</vendor>
 
   <description>
-    VSCode Dark Modern Islands themes with black, Christmas Night, and Rainy Noir palettes. Rainy Noir adds a low-glare editor palette with semantic token gradients, selective glow, and diagnostic-only error effects. Licensed under the BSD 2-Clause License.
+    VSCode Dark Modern Islands themes with black, Christmas Night, Rainy Noir, and Neon Overdrive palettes. Neon Overdrive combines a purple-black cyberpunk UI, full semantic token gradients, selective neon glow, and diagnostic warning/error styling. Licensed under the BSD 2-Clause License.
   </description>
 
-  <change-notes>Added Rainy Noir, diagnostic-scoped error effects, and Rainy Noir semantic gradients; preserved Christmas Night and Cyberpunk effects</change-notes>
+  <change-notes>Added Neon Overdrive, with the specified cyberpunk UI palette, semantic gradients, and selective RGBA glow effects.</change-notes>
 
   <depends>com.intellij.modules.platform</depends>
 
@@ -17,6 +17,7 @@
     <bundledColorScheme id="VSCode Black" path="/theme/black/vscode_black.xml"/>
     <bundledColorScheme id="Christmas Night" path="/theme/christmas/vscode_christmas_night.xml"/>
     <bundledColorScheme id="Rainy Noir" path="/theme/rainy-noir/vscode_rainy_noir.xml"/>
+    <bundledColorScheme id="Neon Overdrive" path="/theme/neon-overdrive/vscode_neon_overdrive.xml"/>
 
     <themeProvider
         id="f2d2d31d-9b11-4a7f-a3ec-86be5d5db2a2"
@@ -29,6 +30,9 @@
     <themeProvider
         id="14976e99-a232-4cec-813c-7185b8f1ba01"
         path="/theme/rainy-noir/vscode_rainy_noir_islands.theme.json"/>
+    <themeProvider
+        id="b6d1f3b7-2f5a-4c1b-8e70-31dc1e82ab4a"
+        path="/theme/neon-overdrive/vscode_neon_overdrive_islands.theme.json"/>
 
     <applicationConfigurable
         parentId="appearance"

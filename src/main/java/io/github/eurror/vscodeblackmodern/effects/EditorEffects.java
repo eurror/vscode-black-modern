@@ -162,7 +162,10 @@ final class EditorEffects implements Disposable {
     int bottom =
         editor.visualLineToY(editor.offsetToVisualLine(lineEnd(document, to), true))
             + editor.getLineHeight();
-    int padding = glowInvalidationPadding(settings.rainyNoirActive(editor), settings.glowRadius());
+    int padding =
+        glowInvalidationPadding(
+            settings.rainyNoirActive(editor) || settings.neonOverdriveActive(editor),
+            settings.glowRadius());
     JComponent component = editor.getContentComponent();
     Rectangle dirty =
         new Rectangle(0, top - padding, component.getWidth(), bottom - top + 2 * padding)

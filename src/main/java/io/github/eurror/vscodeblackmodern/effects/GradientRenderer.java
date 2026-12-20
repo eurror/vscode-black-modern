@@ -53,9 +53,10 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     long startNanos = System.nanoTime();
     FontRenderContext frc = TextRuns.editorContext(g2.getFontRenderContext());
     boolean rainyNoir = settings.rainyNoirActive(editor);
+    boolean neonOverdrive = settings.neonOverdriveActive(editor);
     TextRuns.Frame frame = sharedFrame.take(editorEx, clip, frc);
     if (frame == null || frame == TextRuns.Frame.EMPTY)
-      frame = TextRuns.collect(editorEx, clip, frc, rainyNoir);
+      frame = TextRuns.collect(editorEx, clip, frc, rainyNoir || neonOverdrive);
     if (frame.runs().isEmpty()) return;
     int hueShift = settings.gradientHueShift();
     boolean christmasNight = settings.christmasNightActive(editor);
@@ -72,6 +73,8 @@ final class GradientRenderer implements CustomHighlighterRenderer {
         if (christmasNight) {
           stops = ChristmasGradientPresets.stopsFor(settings.gradientPreset(), run.color());
           if (stops == null) continue;
+        } else if (neonOverdrive) {
+          stops = List.of();
         } else if (rainyNoir) {
           stops = List.of();
         } else {
@@ -79,7 +82,8 @@ final class GradientRenderer implements CustomHighlighterRenderer {
           if (target.getRGB() == run.color().getRGB()) continue;
           stops = List.of(run.color(), target);
         }
-        glyphCount += paintRun(frame, run, stops, gg, clip, rainyNoir);
+        glyphCount +=
+            paintRun(frame, run, stops, gg, clip, rainyNoir, neonOverdrive);
       }
     } finally {
       gg.dispose();
@@ -111,8 +115,9 @@ final class GradientRenderer implements CustomHighlighterRenderer {
       List<Color> stops,
       Graphics2D g,
       Rectangle clip,
-      boolean rainyNoir) {
-    int[] wordOfChar = wordsOf(frame, run, rainyNoir);
+      boolean rainyNoir,
+      boolean neonOverdrive) {
+    int[] wordOfChar = wordsOf(frame, run, rainyNoir || neonOverdrive);
     int wordCount = 0;
     for (int word : wordOfChar) wordCount = Math.max(wordCount, word + 1);
     if (wordCount == 0) return 0;
@@ -156,7 +161,10 @@ final class GradientRenderer implements CustomHighlighterRenderer {
             || run.x() + bounds.getMinX() > clip.getMaxX() + margin) continue;
       }
       float progress = (float) Math.clamp((positions[2 * i] - wordStart[word]) / width, 0, 1);
-      List<Color> glyphStops = rainyNoir ? rainyStops(frame, run, i) : stops;
+      List<Color> glyphStops =
+          neonOverdrive
+              ? neonStops(frame, run, i)
+              : rainyNoir ? rainyStops(frame, run, i) : stops;
       if (glyphStops == null) continue;
       Color color = mix(glyphStops, progress, run.color().getAlpha());
       if (color.getRGB() == run.color().getRGB()) continue;
@@ -176,6 +184,16 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     if (frame.isDiagnosticWarning(offset)) return null;
     RainyNoirEffects.Semantic semantic = RainyNoirEffects.semanticForColor(run.color());
     return semantic == null ? null : RainyNoirEffects.stopsFor(semantic);
+  }
+
+  private static List<Color> neonStops(TextRuns.Frame frame, TextRuns.Run run, int glyphIndex) {
+    int offset = run.start() + run.glyphs().getGlyphCharIndex(glyphIndex);
+    if (frame.isDiagnosticError(offset))
+      return NeonOverdriveEffects.stopsFor(NeonOverdriveEffects.Semantic.ERROR);
+    if (frame.isDiagnosticWarning(offset)) return null;
+    NeonOverdriveEffects.Semantic semantic =
+        NeonOverdriveEffects.semanticForColor(run.color());
+    return semantic == null ? null : NeonOverdriveEffects.stopsFor(semantic);
   }
 
   private GlyphVector singleGlyph(
