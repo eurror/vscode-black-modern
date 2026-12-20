@@ -11,12 +11,14 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNull;
 
 final class GradientRenderer implements CustomHighlighterRenderer {
   private static final float MIN_SATURATION = 0.08f;
+  private static final int CLIP_GLYPH_THRESHOLD = 256;
 
   private final EffectsSettings settings;
   private final SharedFrame sharedFrame;
@@ -58,7 +60,7 @@ final class GradientRenderer implements CustomHighlighterRenderer {
         if (outsideHorizontalClip(run, clip)) continue;
         Color target = shiftHue(run.color(), hueShift);
         if (target.getRGB() == run.color().getRGB()) continue;
-        glyphCount += paintRun(frame, run, target, gg);
+        glyphCount += paintRun(frame, run, target, gg, clip);
       }
     } finally {
       gg.dispose();
@@ -84,7 +86,8 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     return new Color(Color.HSBtoRGB(hue, hsb[1], hsb[2]) & 0xFFFFFF | color.getAlpha() << 24, true);
   }
 
-  private static int paintRun(TextRuns.Frame frame, TextRuns.Run run, Color target, Graphics2D g) {
+  private static int paintRun(
+      TextRuns.Frame frame, TextRuns.Run run, Color target, Graphics2D g, Rectangle clip) {
     int[] wordOfChar = wordsOf(frame, run);
     int wordCount = 0;
     for (int word : wordOfChar) wordCount = Math.max(wordCount, word + 1);
@@ -105,12 +108,29 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     }
 
     FontRenderContext frc = g.getFontRenderContext();
+    boolean clipGlyphs = false;
+    double margin = 0;
+    if (glyphCount > CLIP_GLYPH_THRESHOLD) {
+      AffineTransform transform = g.getTransform();
+      double scale = Math.abs(transform.getScaleX());
+      clipGlyphs =
+          scale > 0
+              && Double.isFinite(scale)
+              && transform.getShearX() == 0
+              && transform.getShearY() == 0;
+      if (clipGlyphs) margin = 2 / Math.min(scale, 1);
+    }
     int painted = 0;
     for (int i = 0; i < glyphCount; i++) {
       int word = wordOfChar[glyphs.getGlyphCharIndex(i)];
       if (word < 0) continue;
       double width = wordEnd[word] - wordStart[word];
       if (width < 1) continue;
+      if (clipGlyphs && glyphs.getGlyphTransform(i) == null) {
+        Rectangle2D bounds = glyphs.getGlyphVisualBounds(i).getBounds2D();
+        if (run.x() + bounds.getMaxX() < clip.x - margin
+            || run.x() + bounds.getMinX() > clip.getMaxX() + margin) continue;
+      }
       float progress = (float) Math.clamp((positions[2 * i] - wordStart[word]) / width, 0, 1);
       Color color = mix(run.color(), target, progress);
       if (color.getRGB() == run.color().getRGB()) continue;

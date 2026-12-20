@@ -149,6 +149,12 @@ final class GlowAtlas {
     return !pending.isEmpty();
   }
 
+  @TestOnly
+  synchronized Rectangle pendingRepaint(JComponent component) {
+    Rectangle region = waiting.get(component);
+    return region == null ? null : new Rectangle(region);
+  }
+
   synchronized void repaintWhenReady(JComponent component, Rectangle clip) {
     if (closed) return;
     waiting.merge(component, new Rectangle(clip), Rectangle::union);

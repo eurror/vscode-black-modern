@@ -12,10 +12,13 @@ import java.awt.RenderingHints;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import org.jetbrains.annotations.NotNull;
 
 final class GlowRenderer implements CustomHighlighterRenderer {
   private static final int INVISIBLE_GLYPH = 0xFFFF;
+  private static final int MAX_PENDING_RUN_BOUNDS = 16;
+  private static final int MAX_PENDING_RUN_GLYPHS = 256;
 
   private final EffectsSettings settings;
   private final GlowAtlas atlas;
@@ -55,7 +58,8 @@ final class GlowRenderer implements CustomHighlighterRenderer {
 
     Graphics2D gg = (Graphics2D) g2.create();
     int glyphCount = 0;
-    boolean pending = false;
+    Rectangle pending = null;
+    int pendingRuns = 0;
     try {
       gg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, settings.glowOpacity()));
       gg.setRenderingHint(
@@ -64,6 +68,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
       for (TextRuns.Run run : frame.runs()) {
         GlyphVector glyphs = run.glyphs();
         float margin = run.font().getSize2D() * 2;
+        boolean runPending = false;
         for (int i = 0, count = glyphs.getNumGlyphs(); i < count; i++) {
           int code = glyphs.getGlyphCode(i);
           if ((code | 1) == INVISIBLE_GLYPH) continue;
@@ -72,7 +77,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
           if (x > area.getMaxX() || x + margin < area.x) continue;
           GlowAtlas.Mask mask = atlas.mask(frame.text(), run, i, scale, radius);
           if (mask == GlowAtlas.PENDING) {
-            pending = true;
+            runPending = true;
             continue;
           }
           if (mask == null) continue;
@@ -84,11 +89,39 @@ final class GlowRenderer implements CustomHighlighterRenderer {
               null);
           glyphCount++;
         }
+        if (runPending && pending != clip) {
+          // Dense misses are cheaper to repaint as one clip than to measure individually.
+          if (++pendingRuns > MAX_PENDING_RUN_BOUNDS
+              || glyphs.getNumGlyphs() > MAX_PENDING_RUN_GLYPHS) {
+            pending = clip;
+            continue;
+          }
+          Rectangle dirty = pendingBounds(run, clip, padding, scale);
+          if (!dirty.isEmpty()) pending = pending == null ? dirty : pending.union(dirty);
+        }
       }
     } finally {
       gg.dispose();
     }
-    if (pending) atlas.repaintWhenReady(editor.getContentComponent(), clip);
+    if (pending != null) atlas.repaintWhenReady(editor.getContentComponent(), pending);
     stats.record(startNanos, glyphCount);
+  }
+
+  private static Rectangle pendingBounds(
+      TextRuns.Run run, Rectangle clip, int padding, double scale) {
+    Rectangle2D bounds = run.glyphs().getVisualBounds();
+    double margin = padding + 2 + Math.ceil(2 / scale);
+    if (!Double.isFinite(margin)
+        || !Double.isFinite(bounds.getMinX())
+        || !Double.isFinite(bounds.getMinY())
+        || !Double.isFinite(bounds.getMaxX())
+        || !Double.isFinite(bounds.getMaxY())) return clip;
+    Rectangle2D dirty =
+        new Rectangle2D.Double(
+            run.x() + bounds.getX() - margin,
+            run.baseline() + bounds.getY() - margin,
+            bounds.getWidth() + 2 * margin,
+            bounds.getHeight() + 2 * margin);
+    return dirty.createIntersection(clip).getBounds().intersection(clip);
   }
 }

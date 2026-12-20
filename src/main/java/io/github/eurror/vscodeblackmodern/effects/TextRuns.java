@@ -35,6 +35,8 @@ import org.jetbrains.annotations.NotNull;
 final class TextRuns {
   static final int MAX_FRAME_CHARS = 64 * 1024;
   private static final int ASCII_CACHE_SIZE = 128;
+  private static final int MAX_SPARSE_VISUAL_LINES = 256;
+  private static final int MAX_SPARSE_FOLDS = 256;
 
   record Run(
       int start,
@@ -58,11 +60,43 @@ final class TextRuns {
     }
   }
 
-  record Frame(CharSequence text, int start, List<Run> runs, BitSet tokenStarts) {
-    static final Frame EMPTY = new Frame("", 0, List.of(), new BitSet());
+  private record TokenRange(int start, int end, BitSet tokenStarts) {}
+
+  record Frame(
+      CharSequence text, int start, List<Run> runs, BitSet tokenStarts, List<TokenRange> ranges) {
+    static final Frame EMPTY = new Frame("", 0, List.of(), new BitSet(), List.of());
 
     boolean isTokenStart(int offset) {
-      return tokenStarts.get(offset - start);
+      if (ranges.isEmpty()) return tokenStarts.get(offset - start);
+      int low = 0;
+      int high = ranges.size() - 1;
+      while (low <= high) {
+        int mid = (low + high) >>> 1;
+        TokenRange range = ranges.get(mid);
+        if (offset < range.start()) high = mid - 1;
+        else if (offset >= range.end()) low = mid + 1;
+        else return range.tokenStarts().get(offset - range.start());
+      }
+      return false;
+    }
+  }
+
+  private record Span(int start, int end) {}
+
+  private static final class SpanBuilder {
+    private final List<Span> spans = new ArrayList<>();
+    private int remaining = MAX_FRAME_CHARS;
+
+    void add(int start, int end) {
+      int length = end - start;
+      if (length <= 0 || length > remaining) return;
+      remaining -= length;
+      if (!spans.isEmpty() && spans.getLast().end() == start) {
+        Span previous = spans.removeLast();
+        spans.add(new Span(previous.start(), end));
+      } else {
+        spans.add(new Span(start, end));
+      }
     }
   }
 
@@ -106,12 +140,62 @@ final class TextRuns {
     int start = editor.visualPositionToOffset(new VisualPosition(firstLine, 0));
     int end =
         Math.min(text.length(), editor.visualPositionToOffset(new VisualPosition(lastLine + 1, 0)));
-    if (end <= start || end - start > MAX_FRAME_CHARS) return Frame.EMPTY;
+    if (end <= start) return Frame.EMPTY;
+    if (end - start > MAX_FRAME_CHARS)
+      return collectSparse(editor, text, area, frc, firstLine, lastLine);
     TextRuns collector = new TextRuns(editor, text, start, end, frc);
     collector.resolveAttributes();
     collector.excludeSelectionWithOwnForeground();
     collector.resolveLayoutBreaks();
-    return new Frame(text, start, collector.buildRuns(area), collector.tokenStarts);
+    return new Frame(text, start, collector.buildRuns(area), collector.tokenStarts, List.of());
+  }
+
+  private static Frame collectSparse(
+      EditorEx editor,
+      CharSequence text,
+      Rectangle area,
+      FontRenderContext frc,
+      int firstLine,
+      int lastLine) {
+    SpanBuilder builder = new SpanBuilder();
+    int from = editor.visualPositionToOffset(new VisualPosition(firstLine, 0));
+    for (int line = firstLine, count = 0;
+        line <= lastLine && from < text.length() && count < MAX_SPARSE_VISUAL_LINES;
+        line++, count++) {
+      int to = editor.visualPositionToOffset(new VisualPosition(line + 1, 0));
+      if (to - from <= MAX_FRAME_CHARS) {
+        builder.add(from, to);
+      } else {
+        List<FoldRegion> overlapping = editor.getFoldingModel().getRegionsOverlappingWith(from, to);
+        if (overlapping.size() <= MAX_SPARSE_FOLDS) {
+          List<FoldRegion> folds = new ArrayList<>(overlapping);
+          folds.removeIf(FoldRegion::isExpanded);
+          folds.sort(Comparator.comparingInt(FoldRegion::getStartOffset));
+          int cursor = from;
+          for (FoldRegion fold : folds) {
+            int foldStart = Math.clamp(fold.getStartOffset(), from, to);
+            int foldEnd = Math.clamp(fold.getEndOffset(), from, to);
+            if (foldStart > cursor) builder.add(cursor, foldStart);
+            cursor = Math.max(cursor, foldEnd);
+          }
+          builder.add(cursor, to);
+        }
+      }
+      from = to;
+      if (builder.remaining == 0) break;
+    }
+    List<Run> runs = new ArrayList<>();
+    List<TokenRange> ranges = new ArrayList<>();
+    for (Span span : builder.spans) {
+      TextRuns collector = new TextRuns(editor, text, span.start(), span.end(), frc);
+      collector.resolveAttributes();
+      collector.excludeSelectionWithOwnForeground();
+      collector.resolveLayoutBreaks();
+      runs.addAll(collector.buildRuns(area));
+      ranges.add(new TokenRange(span.start(), span.end(), collector.tokenStarts));
+    }
+    if (runs.isEmpty()) return Frame.EMPTY;
+    return new Frame(text, 0, runs, new BitSet(), ranges);
   }
 
   private void resolveAttributes() {
