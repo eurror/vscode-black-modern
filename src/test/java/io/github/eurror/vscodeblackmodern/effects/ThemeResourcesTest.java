@@ -28,7 +28,13 @@ public class ThemeResourcesTest extends TestCase {
     assertEquals("#0B0C0E", colors.get("background").getAsString());
     assertEquals("#16191C", colors.get("currentLine").getAsString());
     assertEquals("#262B30", colors.get("selection").getAsString());
-    assertEquals("#1D2125", colors.get("border").getAsString());
+    assertEquals("#0B0C0E", colors.get("border").getAsString());
+    assertEquals("#0B0C0E", colors.get("borderContrast").getAsString());
+    assertEquals("#0B0C0E", colors.get("borderButton").getAsString());
+    assertEquals("#262B30", colors.get("borderButtonActive").getAsString());
+    assertEquals("#0B0C0E", colors.get("borderTabs").getAsString());
+    assertEquals("#0B0C0E", colors.get("borderTransparent").getAsString());
+    assertEquals("#0B0C0E", colors.get("separator").getAsString());
     assertEquals("#C9CDD1", colors.get("foreground").getAsString());
     assertEquals("#8A939C", colors.get("focusBorder").getAsString());
     assertEquals("background", ui.getAsJsonObject("ui").get("Panel.background").getAsString());
@@ -140,7 +146,13 @@ public class ThemeResourcesTest extends TestCase {
     assertEquals("#0E1A15", uiColors.get("editorBackground").getAsString());
     assertEquals("#0A140F", uiColors.get("background").getAsString());
     assertEquals("#1F3A2C", uiColors.get("selection").getAsString());
-    assertEquals("#1C2B23", uiColors.get("border").getAsString());
+    assertEquals("#0A140F", uiColors.get("border").getAsString());
+    assertEquals("#0A140F", uiColors.get("borderContrast").getAsString());
+    assertEquals("#142319", uiColors.get("borderButton").getAsString());
+    assertEquals("#31513D", uiColors.get("borderButtonActive").getAsString());
+    assertEquals("#0A140F", uiColors.get("borderTabs").getAsString());
+    assertEquals("#0A140F", uiColors.get("borderTransparent").getAsString());
+    assertEquals("#0A140F", uiColors.get("separator").getAsString());
     assertEquals("#F4D35E", uiColors.get("focusBorder").getAsString());
 
     Element scheme =
