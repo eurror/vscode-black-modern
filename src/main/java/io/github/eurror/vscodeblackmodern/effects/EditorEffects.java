@@ -124,14 +124,18 @@ final class EditorEffects implements Disposable {
   }
 
   private void repaintIfRecolors(RangeHighlighterEx highlighter) {
-    if (highlighter.getCustomRenderer() != null) return;
+    if (highlighter.getCustomRenderer() != null || !glowVisible()) return;
     TextAttributes attributes = highlighter.getTextAttributes(editor.getColorsScheme());
     if (attributes == null || attributes.getForegroundColor() == null) return;
     repaintGlowBleed(highlighter.getStartOffset(), highlighter.getEndOffset());
   }
 
+  private boolean glowVisible() {
+    return editor.getContentComponent().isShowing() && settings.glowActive(editor);
+  }
+
   private void repaintGlowBleed(int startOffset, int endOffset) {
-    if (!settings.glowActive(editor)) return;
+    if (!glowVisible()) return;
     synchronized (this) {
       boolean scheduled = dirtyStart <= dirtyEnd;
       dirtyStart = Math.min(dirtyStart, startOffset);

@@ -7,7 +7,9 @@ import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.EditorCustomElementRenderer;
 import com.intellij.openapi.editor.EditorFactory;
 import com.intellij.openapi.editor.EditorKind;
+import com.intellij.openapi.editor.FoldRegion;
 import com.intellij.openapi.editor.Inlay;
+import com.intellij.openapi.editor.colors.EditorColors;
 import com.intellij.openapi.editor.colors.EditorColorsManager;
 import com.intellij.openapi.editor.colors.EditorColorsScheme;
 import com.intellij.openapi.editor.ex.EditorEx;
@@ -29,9 +31,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.swing.JComponent;
 
 public class EditorEffectsPaintTest extends BasePlatformTestCase {
   private static final int WIDTH = 900;
@@ -220,7 +229,7 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
           TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
       for (TextRuns.Run run : frame.runs()) {
         for (int i = 0; i < run.glyphs().getNumGlyphs(); i++) {
-          GlowAtlas.Mask mask = atlas.mask(frame.text(), run, i, 1, radius);
+          GlowAtlas.Mask mask = awaitMask(atlas, frame, run, i, 1, radius);
           assertNotNull(mask);
           assertEquals(
               "glow mask width of glyph " + i,
@@ -231,6 +240,286 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
       }
     } finally {
       g.dispose();
+      atlas.close();
+    }
+  }
+
+  public void testGlowRasterizesWordsOnlyAndSkipsWhitespace() {
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.gradientEnabled = false;
+    });
+    EditorEx editor = createEditor("alpha    beta\t\tgamma   delta\n", EditorKind.MAIN_EDITOR);
+    editor.getComponent().setSize(WIDTH, HEIGHT);
+    editor.getContentComponent().setSize(WIDTH, HEIGHT);
+    RangeHighlighter highlighter = effectHighlighters(editor).getFirst();
+    GlowAtlas atlas = new GlowAtlas();
+    GlowRenderer renderer =
+        new GlowRenderer(EffectsSettings.getInstance(), atlas, new SharedFrame());
+    BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g = image.createGraphics();
+    try {
+      g.setClip(0, 0, WIDTH, HEIGHT);
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+      do {
+        renderer.paint(editor, highlighter, g);
+        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+        assertTrue("glow rendering timed out", System.nanoTime() < deadline);
+      } while (atlas.hasPending() || atlas.size() == 0);
+      assertEquals(4, atlas.size());
+    } finally {
+      g.dispose();
+      atlas.close();
+    }
+  }
+
+  @SuppressWarnings("serial")
+  public void testGlowMaskRequestsAreDeduplicatedAndClearedWithoutBlockingPaint() {
+    EditorEx editor = createColoredEditor("alpha");
+    BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    ThreadPoolExecutor executor =
+        new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(128));
+    GlowAtlas atlas = new GlowAtlas(executor);
+    try {
+      executor.execute(() -> {
+        started.countDown();
+        try {
+          release.await();
+        } catch (InterruptedException exception) {
+          Thread.currentThread().interrupt();
+        }
+      });
+      assertTrue(started.await(5, TimeUnit.SECONDS));
+      TextRuns.Frame frame =
+          TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
+      TextRuns.Run run = frame.runs().getFirst();
+      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6));
+      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6));
+      assertEquals(1, executor.getQueue().size());
+      atlas.clear();
+      assertEquals(0, executor.getQueue().size());
+      assertFalse(atlas.hasPending());
+      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6));
+      Rectangle[] repainted = new Rectangle[1];
+      JComponent component =
+          new JComponent() {
+            @Override
+            public void repaint(Rectangle region) {
+              repainted[0] = region;
+            }
+          };
+      atlas.repaintWhenReady(component, new Rectangle(0, 0, 20, 20));
+      atlas.repaintWhenReady(component, new Rectangle(10, 10, 20, 20));
+      LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(300));
+      release.countDown();
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+      while (atlas.hasPending() && System.nanoTime() < deadline)
+        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+      assertFalse(atlas.hasPending());
+      assertEquals(0, atlas.size());
+      while (repainted[0] == null && System.nanoTime() < deadline) {
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+      }
+      assertEquals(new Rectangle(0, 0, 30, 30), repainted[0]);
+      assertNotNull(awaitMask(atlas, frame, run, 0, 1, 6));
+    } catch (InterruptedException exception) {
+      Thread.currentThread().interrupt();
+      throw new AssertionError(exception);
+    } finally {
+      release.countDown();
+      atlas.close();
+      g.dispose();
+    }
+  }
+
+  public void testClearedRunningGlowJobCannotPublishStaleMask() throws InterruptedException {
+    EditorEx editor = createColoredEditor("alpha");
+    BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    CountDownLatch firstStarted = new CountDownLatch(1);
+    CountDownLatch secondStarted = new CountDownLatch(1);
+    CountDownLatch firstRelease = new CountDownLatch(1);
+    CountDownLatch secondRelease = new CountDownLatch(1);
+    AtomicInteger jobs = new AtomicInteger();
+    ThreadPoolExecutor executor =
+        new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(128)) {
+          @Override
+          protected void beforeExecute(Thread thread, Runnable task) {
+            boolean first = jobs.getAndIncrement() == 0;
+            (first ? firstStarted : secondStarted).countDown();
+            try {
+              (first ? firstRelease : secondRelease).await();
+            } catch (InterruptedException exception) {
+              Thread.currentThread().interrupt();
+            }
+          }
+        };
+    GlowAtlas atlas = new GlowAtlas(executor);
+    try {
+      TextRuns.Frame frame =
+          TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
+      TextRuns.Run run = frame.runs().getFirst();
+      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6));
+      assertTrue(firstStarted.await(5, TimeUnit.SECONDS));
+      atlas.clear();
+      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6));
+      firstRelease.countDown();
+      assertTrue(secondStarted.await(5, TimeUnit.SECONDS));
+      assertEquals(0, atlas.size());
+      assertTrue(atlas.hasPending());
+      secondRelease.countDown();
+      assertNotNull(awaitMask(atlas, frame, run, 0, 1, 6));
+    } finally {
+      firstRelease.countDown();
+      secondRelease.countDown();
+      atlas.close();
+      g.dispose();
+    }
+  }
+
+  public void testPendingGlowRepaintCoversResultingHalo() throws InterruptedException {
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.gradientEnabled = false;
+      values.glowOpacity = 100;
+    });
+    EditorEx editor = createColoredEditor("alpha == beta 日本語\n");
+    editor.getColorsScheme().setUseLigatures(true);
+    for (double scale : new double[] {1, 2}) {
+      Rectangle dirty =
+          assertPendingGlowRepaintCovers(editor, new Rectangle(0, 0, WIDTH, HEIGHT), scale);
+      assertTrue(
+          "repaint covers most of the viewport", dirty.width * dirty.height < WIDTH * HEIGHT / 2);
+      System.out.printf(
+          "[CyberpunkEffects] pending glow repaint @%.0fx: %d pixels%n",
+          scale, dirty.width * dirty.height);
+    }
+  }
+
+  public void testPendingGlowRepaintCoversPartialClipAndInlay() throws InterruptedException {
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.gradientEnabled = false;
+      values.glowOpacity = 100;
+      values.glowRadius = 24;
+    });
+    EditorEx editor = createColoredEditor("alpha\tbold 日本語\nsecond line != zeta\n");
+    editor.getColorsScheme().setUseLigatures(true);
+    editor.setFontSize(21);
+    addInlay(editor, 2);
+    for (double scale : new double[] {0.5, 1, 1.25, 2}) {
+      assertPendingGlowRepaintCovers(editor, new Rectangle(40, 4, 100, 25), scale);
+    }
+  }
+
+  public void testDensePendingGlowFallsBackToFullClip() throws InterruptedException {
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.gradientEnabled = false;
+    });
+    EditorEx editor =
+        createColoredEditor(
+            "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi"
+                + " rho sigma tau upsilon\n");
+    Rectangle clip = new Rectangle(0, 0, WIDTH, HEIGHT);
+    assertEquals(clip, assertPendingGlowRepaintCovers(editor, clip, 1));
+  }
+
+  public void testLongPendingGlowRunFallsBackToFullClip() throws InterruptedException {
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.gradientEnabled = false;
+    });
+    EditorEx editor = createColoredEditor("a".repeat(300));
+    Rectangle clip = new Rectangle(0, 0, WIDTH, HEIGHT);
+    assertEquals(clip, assertPendingGlowRepaintCovers(editor, clip, 1));
+  }
+
+  public void testPendingGlowRepaintCoversWrappingFoldsAndSelection() throws InterruptedException {
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.gradientEnabled = false;
+    });
+    String text = "alpha beta gamma delta epsilon zeta eta theta iota kappa\n";
+    EditorEx editor = createColoredEditor(text);
+    EditorColorsScheme scheme =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    scheme.setColor(EditorColors.SELECTION_FOREGROUND_COLOR, Color.WHITE);
+    editor.setColorsScheme(scheme);
+    editor.getSelectionModel().setSelection(0, 3);
+    editor
+        .getFoldingModel()
+        .runBatchFoldingOperation(() -> {
+          FoldRegion fold =
+              editor
+                  .getFoldingModel()
+                  .addFoldRegion(text.indexOf("beta"), text.indexOf("delta"), "...");
+          assertNotNull(fold);
+          fold.setExpanded(false);
+        });
+    EditorTestUtil.configureSoftWrapsAndViewport(editor, 25, 30);
+    assertFalse(editor.getSoftWrapModel().getRegisteredSoftWraps().isEmpty());
+    for (double scale : new double[] {1.25, 2}) {
+      assertPendingGlowRepaintCovers(editor, new Rectangle(0, 0, 180, 60), scale);
+    }
+  }
+
+  private static Rectangle assertPendingGlowRepaintCovers(
+      EditorEx editor, Rectangle clip, double scale) throws InterruptedException {
+    RangeHighlighter highlighter = effectHighlighters(editor).getFirst();
+    CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    ThreadPoolExecutor executor =
+        new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(128));
+    GlowAtlas atlas = new GlowAtlas(executor);
+    try {
+      executor.execute(() -> {
+        started.countDown();
+        try {
+          release.await();
+        } catch (InterruptedException exception) {
+          Thread.currentThread().interrupt();
+        }
+      });
+      assertTrue(started.await(5, TimeUnit.SECONDS));
+      GlowRenderer renderer =
+          new GlowRenderer(EffectsSettings.getInstance(), atlas, new SharedFrame());
+      BufferedImage image =
+          new BufferedImage(
+              (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_ARGB);
+      Graphics2D g = image.createGraphics();
+      try {
+        g.scale(scale, scale);
+        g.setClip(clip);
+        renderer.paint(editor, highlighter, g);
+        Rectangle dirty = atlas.pendingRepaint(editor.getContentComponent());
+        assertNotNull(dirty);
+        release.countDown();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (atlas.hasPending() && System.nanoTime() < deadline)
+          LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+        assertFalse("glow rendering timed out", atlas.hasPending());
+        renderer.paint(editor, highlighter, g);
+        int pixels = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+          for (int x = 0; x < image.getWidth(); x++) {
+            if ((image.getRGB(x, y) >>> 24) == 0) continue;
+            pixels++;
+            assertTrue("missing repaint at " + x + "," + y, dirty.contains(x / scale, y / scale));
+          }
+        }
+        assertTrue("no glow pixels", pixels > 0);
+        return dirty;
+      } finally {
+        g.dispose();
+      }
+    } finally {
+      release.countDown();
+      atlas.close();
     }
   }
 
@@ -355,7 +644,7 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
     int lineHeight = editor.getLineHeight();
     editor.getContentComponent().setSize(WIDTH, 2000 * lineHeight);
     for (double scale : new double[] {1, 2}) {
-      long plain =
+      long[] plain =
           scrollingPaintNanos(
               editor,
               scale,
@@ -364,7 +653,7 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
                 values.glowEnabled = false;
                 values.gradientEnabled = false;
               });
-      long glow =
+      long[] glow =
           scrollingPaintNanos(
               editor,
               scale,
@@ -372,14 +661,307 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
                 values.allSchemes = true;
                 values.gradientEnabled = false;
               });
+      long[] effects = scrollingPaintNanos(editor, scale, values -> values.allSchemes = true);
       System.out.printf(
-          "[CyberpunkEffects] scrolling 3 lines/frame @%.0fx: editor %d us, +glow %d us per"
-              + " frame%n",
-          scale, plain / 1000, glow / 1000);
+          "[CyberpunkEffects] scrolling 3 lines/frame @%.0fx p50/p95 us:"
+              + " editor %d/%d, glow %d/%d, effects %d/%d%n",
+          scale,
+          plain[0] / 1000,
+          plain[1] / 1000,
+          glow[0] / 1000,
+          glow[1] / 1000,
+          effects[0] / 1000,
+          effects[1] / 1000);
     }
   }
 
-  private static long scrollingPaintNanos(
+  public void testLongLinePaintCostIsReported() {
+    EditorEx editor = createColoredEditor("alphaBeta gammaDelta epsilonZeta ".repeat(300));
+    editor.getContentComponent().setSize(200_000, HEIGHT);
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.glowEnabled = false;
+    });
+    BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+    Rectangle clip = new Rectangle(0, 0, WIDTH, HEIGHT);
+    for (int i = 0; i < 10; i++) paintInto(editor, image, 1, clip);
+    long[] samples = new long[40];
+    for (int i = 0; i < samples.length; i++) {
+      long start = System.nanoTime();
+      paintInto(editor, image, 1, clip);
+      samples[i] = System.nanoTime() - start;
+    }
+    Arrays.sort(samples);
+    System.out.printf(
+        "[CyberpunkEffects] long line gradient p50/p95 us: %d/%d%n",
+        samples[20] / 1000, samples[37] / 1000);
+  }
+
+  public void testLongTokenGradientPaintCostIsReported() {
+    EditorEx editor = createColoredEditor("alphaBeta".repeat(900));
+    editor.getContentComponent().setSize(200_000, HEIGHT);
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.glowEnabled = false;
+    });
+    BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+    Rectangle clip = new Rectangle(0, 0, WIDTH, HEIGHT);
+    for (int i = 0; i < 20; i++) paintInto(editor, image, 1, clip);
+    long[] samples = new long[100];
+    for (int i = 0; i < samples.length; i++) {
+      long start = System.nanoTime();
+      paintInto(editor, image, 1, clip);
+      samples[i] = System.nanoTime() - start;
+    }
+    Arrays.sort(samples);
+    System.out.printf(
+        "[CyberpunkEffects] long token gradient p50/p95 us: %d/%d%n",
+        samples[50] / 1000, samples[94] / 1000);
+  }
+
+  public void testLongLineCollectsOnlyVisibleChunks() {
+    String text = "alphaBeta gammaDelta epsilonZeta ".repeat(300);
+    EditorEx editor = createColoredEditor(text);
+    editor.getContentComponent().setSize(200_000, HEIGHT);
+    BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    try {
+      FontRenderContext frc = g.getFontRenderContext();
+      for (int scroll : new int[] {0, 30_000}) {
+        Rectangle area = new Rectangle(scroll, 0, WIDTH, HEIGHT);
+        TextRuns.Frame frame = TextRuns.collect(editor, area, frc);
+        assertFalse(frame.runs().isEmpty());
+        int first = frame.runs().stream().mapToInt(TextRuns.Run::start).min().orElseThrow();
+        int last = frame.runs().stream().mapToInt(TextRuns.Run::end).max().orElseThrow();
+        assertTrue("collected " + (last - first) + " chars", last - first < 2048);
+        int visible =
+            editor.logicalPositionToOffset(editor.xyToLogicalPosition(area.getLocation()));
+        assertTrue(first <= visible && visible < last);
+      }
+    } finally {
+      g.dispose();
+    }
+  }
+
+  public void testOversizedLineDoesNotSuppressOtherVisibleLines() {
+    String text = "first\n" + "x".repeat(TextRuns.MAX_FRAME_CHARS + 1) + "\nlast\n";
+    EditorEx editor = createColoredEditor(text);
+    List<String> runs = visibleRunTexts(editor);
+    assertTrue(runs.toString(), runs.contains("first"));
+    assertTrue(runs.toString(), runs.contains("last"));
+    assertFalse(runs.toString(), runs.stream().anyMatch(run -> run.length() > 1000));
+  }
+
+  public void testLargeCollapsedRegionPreservesVisibleRuns() {
+    EditorEx small = editorWithFold(100);
+    EditorEx large = editorWithFold(TextRuns.MAX_FRAME_CHARS + 1);
+    List<String> expected = visibleRunSummary(small);
+    assertTrue(expected.toString(), expected.stream().anyMatch(run -> run.startsWith("prefix:")));
+    assertTrue(expected.toString(), expected.stream().anyMatch(run -> run.startsWith("suffix:")));
+    assertEquals(expected, visibleRunSummary(large));
+    for (double scale : new double[] {1, 2}) {
+      applySettings(values -> {
+        values.allSchemes = true;
+        values.glowEnabled = false;
+      });
+      BufferedImage smallImage =
+          new BufferedImage(
+              (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
+      BufferedImage largeImage =
+          new BufferedImage(
+              (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
+      paintInto(small, smallImage, scale);
+      paintInto(large, largeImage, scale);
+      assertEquals(
+          "folded rendering differs at scale " + scale, 0, countDifferent(smallImage, largeImage));
+      BufferedImage smallEffects = paintWith(small, scale, values -> values.allSchemes = true);
+      BufferedImage largeEffects = paintWith(large, scale, values -> values.allSchemes = true);
+      assertEquals(
+          "folded effects differ at scale " + scale, 0, countDifferent(smallEffects, largeEffects));
+    }
+  }
+
+  public void testFoldedFrameCollectionCostIsReported() {
+    EditorEx[] editors = {editorWithFold(100), editorWithFold(TextRuns.MAX_FRAME_CHARS + 1)};
+    long[][] samples = {new long[100], new long[100]};
+    BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    try {
+      Rectangle area = new Rectangle(0, 0, WIDTH, HEIGHT);
+      FontRenderContext frc = g.getFontRenderContext();
+      for (int i = 0; i < 120; i++) {
+        for (int j = 0; j < editors.length; j++) {
+          int index = (i + j) % editors.length;
+          long start = System.nanoTime();
+          TextRuns.Frame frame = TextRuns.collect(editors[index], area, frc);
+          long elapsed = System.nanoTime() - start;
+          assertFalse(frame.runs().isEmpty());
+          if (i >= 20) samples[index][i - 20] = elapsed;
+        }
+      }
+    } finally {
+      g.dispose();
+    }
+    Arrays.sort(samples[0]);
+    Arrays.sort(samples[1]);
+    System.out.printf(
+        "[CyberpunkEffects] folded frame collect p50/p95 us: short %d/%d, large %d/%d%n",
+        samples[0][50] / 1000, samples[0][94] / 1000, samples[1][50] / 1000, samples[1][94] / 1000);
+  }
+
+  private EditorEx editorWithFold(int foldedLength) {
+    String text = "first\nprefix " + "x".repeat(foldedLength) + " suffix\nlast\n";
+    EditorEx editor = createColoredEditor(text);
+    int start = "first\nprefix ".length();
+    editor
+        .getFoldingModel()
+        .runBatchFoldingOperation(() -> {
+          FoldRegion fold =
+              editor.getFoldingModel().addFoldRegion(start, start + foldedLength, "...");
+          assertNotNull(fold);
+          fold.setExpanded(false);
+        });
+    return editor;
+  }
+
+  private static List<String> visibleRunSummary(EditorEx editor) {
+    BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    try {
+      TextRuns.Frame frame =
+          TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
+      return frame.runs().stream()
+          .map(run ->
+              frame.text().subSequence(run.start(), run.end())
+                  + ":"
+                  + run.x()
+                  + ":"
+                  + run.baseline()
+                  + ":"
+                  + run.color().getRGB()
+                  + ":"
+                  + run.exact())
+          .toList();
+    } finally {
+      g.dispose();
+    }
+  }
+
+  private static List<String> visibleRunTexts(EditorEx editor) {
+    BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    try {
+      TextRuns.Frame frame =
+          TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
+      return frame.runs().stream()
+          .map(run -> frame.text().subSequence(run.start(), run.end()).toString())
+          .toList();
+    } finally {
+      g.dispose();
+    }
+  }
+
+  public void testGlowCompletionRepaintCostIsReported() throws InterruptedException {
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.gradientEnabled = false;
+    });
+    EditorEx editor = createColoredEditor("alpha == beta 日本語\n");
+    editor.getColorsScheme().setUseLigatures(true);
+    for (double scale : new double[] {1, 2}) {
+      Rectangle full = new Rectangle(0, 0, WIDTH, HEIGHT);
+      Rectangle dirty = assertPendingGlowRepaintCovers(editor, full, scale);
+      BufferedImage image =
+          paintWith(
+              editor,
+              scale,
+              values -> {
+                values.allSchemes = true;
+                values.gradientEnabled = false;
+              });
+      Rectangle[] clips = {full, dirty};
+      long[][] samples = {new long[100], new long[100]};
+      for (int i = 0; i < 120; i++) {
+        for (int j = 0; j < clips.length; j++) {
+          int index = (i + j) % clips.length;
+          long start = System.nanoTime();
+          paintInto(editor, image, scale, clips[index]);
+          if (i >= 20) samples[index][i - 20] = System.nanoTime() - start;
+        }
+      }
+      Arrays.sort(samples[0]);
+      Arrays.sort(samples[1]);
+      System.out.printf(
+          "[CyberpunkEffects] glow completion repaint @%.0fx p50/p95 us: full %d/%d, clipped"
+              + " %d/%d%n",
+          scale,
+          samples[0][50] / 1000,
+          samples[0][94] / 1000,
+          samples[1][50] / 1000,
+          samples[1][94] / 1000);
+    }
+  }
+
+  public void testGradientPartialRepaintMatchesFullRepaintOnLongLine() {
+    EditorEx editor = createColoredEditor("alphaBeta gammaDelta epsilonZeta ".repeat(300));
+    editor.getContentComponent().setSize(200_000, HEIGHT);
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.glowEnabled = false;
+    });
+    Rectangle clip = new Rectangle(250, 0, 400, HEIGHT);
+    for (double scale : new double[] {1, 2}) {
+      BufferedImage full =
+          new BufferedImage(
+              (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
+      BufferedImage partial =
+          new BufferedImage(
+              (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
+      paintInto(editor, full, scale);
+      paintInto(editor, partial, scale, clip);
+      for (int y = 0; y < full.getHeight(); y++) {
+        for (int x = (int) (clip.x * scale) + 2; x < (int) (clip.getMaxX() * scale) - 2; x++) {
+          assertEquals(
+              "partial repaint at " + x + "," + y, full.getRGB(x, y), partial.getRGB(x, y));
+        }
+      }
+    }
+  }
+
+  public void testGradientPartialRepaintMatchesFullRepaintOnLongToken() {
+    EditorEx editor = createColoredEditor("alphaBeta".repeat(900));
+    editor.getContentComponent().setSize(200_000, HEIGHT);
+    editor.getColorsScheme().setUseLigatures(true);
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.glowEnabled = false;
+    });
+    for (double scale : new double[] {0.5, 1, 1.25, 2}) {
+      for (int scroll : new int[] {0, 6000}) {
+        BufferedImage full =
+            new BufferedImage(
+                (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
+        paintInto(editor, full, scale, new Rectangle(scroll, 0, WIDTH, HEIGHT), scroll);
+        for (int left : new int[] {0, 250, 600}) {
+          Rectangle clip = new Rectangle(scroll + left, 0, 180, HEIGHT);
+          BufferedImage partial =
+              new BufferedImage(
+                  (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
+          paintInto(editor, partial, scale, clip, scroll);
+          for (int y = 0; y < full.getHeight(); y++) {
+            for (int x = (int) (left * scale) + 2;
+                x < (int) ((left + clip.width) * scale) - 2;
+                x++) {
+              assertEquals(
+                  "partial repaint at " + x + "," + y, full.getRGB(x, y), partial.getRGB(x, y));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private static long[] scrollingPaintNanos(
       EditorEx editor, double scale, Consumer<EffectsSettings.Values> customizer) {
     applySettings(customizer);
     BufferedImage image =
@@ -387,7 +969,7 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
             (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
     int lineHeight = editor.getLineHeight();
     int frames = 400;
-    long total = 0;
+    long[] samples = new long[frames - 20];
     for (int frame = 0; frame < frames; frame++) {
       int top = frame * 3 * lineHeight;
       Graphics2D g = image.createGraphics();
@@ -397,12 +979,16 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
         g.setClip(0, top, WIDTH, HEIGHT);
         long start = System.nanoTime();
         editor.getContentComponent().paint(g);
-        total += System.nanoTime() - start;
+        long elapsed = System.nanoTime() - start;
+        if (frame >= 20) samples[frame - 20] = elapsed;
       } finally {
         g.dispose();
       }
     }
-    return total / frames;
+    Arrays.sort(samples);
+    return new long[] {
+      samples[samples.length / 2], samples[(int) Math.ceil(samples.length * 0.95) - 1]
+    };
   }
 
   public void testCollectCostIsReported() {
@@ -419,7 +1005,7 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
         g.scale(scale, scale);
         FontRenderContext frc = g.getFontRenderContext();
         for (int i = 0; i < 20; i++) TextRuns.collect(editor, area, frc);
-        long[] samples = new long[31];
+        long[] samples = new long[100];
         int glyphs = 0;
         for (int i = 0; i < samples.length; i++) {
           long start = System.nanoTime();
@@ -429,8 +1015,8 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
         }
         Arrays.sort(samples);
         System.out.printf(
-            "[CyberpunkEffects] collect full viewport @%.0fx: %d us, %d runs-glyphs%n",
-            scale, samples[samples.length / 2] / 1000, glyphs);
+            "[CyberpunkEffects] collect full viewport @%.0fx p50/p95 us: %d/%d, %d runs-glyphs%n",
+            scale, samples[50] / 1000, samples[94] / 1000, glyphs);
       } finally {
         g.dispose();
       }
@@ -502,7 +1088,7 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
       BufferedImage image =
           new BufferedImage(
               (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
-      long[] samples = new long[5];
+      long[] samples = new long[20];
       for (int i = 0; i < samples.length; i++) {
         applySettings(values -> {
           values.allSchemes = true;
@@ -516,8 +1102,8 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
       Arrays.sort(samples);
       long median = samples[samples.length / 2];
       System.out.printf(
-          "[CyberpunkEffects] cold atlas full viewport @%.0fx: editor+effects %d us%n",
-          scale, median / 1000);
+          "[CyberpunkEffects] cold atlas full viewport @%.0fx p50/p95 us: %d/%d%n",
+          scale, median / 1000, samples[18] / 1000);
       assertTrue("cold paint took " + median / 1_000_000 + " ms", median < 2_000_000_000L);
     }
   }
@@ -703,8 +1289,36 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
         new BufferedImage(
             (int) (WIDTH * scale), (int) (HEIGHT * scale), BufferedImage.TYPE_INT_RGB);
     paintInto(editor, image, scale);
+    GlowAtlas atlas = EditorEffectsService.getInstance().atlas();
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+    while (atlas.hasPending()) {
+      assertTrue("glow rendering timed out", System.nanoTime() < deadline);
+      LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+    }
     paintInto(editor, image, scale);
+    while (atlas.hasPending()) {
+      assertTrue("glow rendering timed out", System.nanoTime() < deadline);
+      LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+      if (!atlas.hasPending()) paintInto(editor, image, scale);
+    }
     return image;
+  }
+
+  private static GlowAtlas.Mask awaitMask(
+      GlowAtlas atlas,
+      TextRuns.Frame frame,
+      TextRuns.Run run,
+      int index,
+      double scale,
+      int radius) {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+    GlowAtlas.Mask mask;
+    while ((mask = atlas.word(frame.text(), run, index, index + 1, scale, radius))
+        == GlowAtlas.PENDING) {
+      assertTrue("glow mask timed out", System.nanoTime() < deadline);
+      LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+    }
+    return mask;
   }
 
   private static void paintInto(EditorEx editor, BufferedImage image, double scale) {
@@ -713,9 +1327,15 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
 
   private static void paintInto(
       EditorEx editor, BufferedImage image, double scale, Rectangle clip) {
+    paintInto(editor, image, scale, clip, 0);
+  }
+
+  private static void paintInto(
+      EditorEx editor, BufferedImage image, double scale, Rectangle clip, int scrollX) {
     Graphics2D g = image.createGraphics();
     try {
       g.scale(scale, scale);
+      g.translate(-scrollX, 0);
       g.setClip(clip);
       editor.getContentComponent().paint(g);
     } finally {
