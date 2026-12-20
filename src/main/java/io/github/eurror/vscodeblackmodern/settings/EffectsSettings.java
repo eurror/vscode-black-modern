@@ -26,52 +26,25 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
   public static final String NEON_OVERDRIVE_SCHEME = "Neon Overdrive";
   public static final Topic<Listener> TOPIC =
       new Topic<>(Listener.class, Topic.BroadcastDirection.NONE);
-
-  static final int MIN_RADIUS = 1;
   public static final int MAX_RADIUS = 24;
+  static final int MIN_RADIUS = 1;
   static final int MAX_HUE_SHIFT = 180;
-
-  public interface Listener {
-    void effectsSettingsChanged();
-  }
-
-  @EqualsAndHashCode
-  public static final class Values {
-    public boolean glowEnabled = true;
-    public int glowRadius = 6;
-    public int glowOpacity = 60;
-    public boolean gradientEnabled = true;
-    public int gradientHueShift = 45;
-    public String gradientPreset = ChristmasGradientPresets.DEFAULT;
-    public boolean allSchemes = false;
-
-    Values copy() {
-      Values copy = new Values();
-      copy.glowEnabled = glowEnabled;
-      copy.glowRadius = glowRadius;
-      copy.glowOpacity = glowOpacity;
-      copy.gradientEnabled = gradientEnabled;
-      copy.gradientHueShift = gradientHueShift;
-      copy.gradientPreset = gradientPreset;
-      copy.allSchemes = allSchemes;
-      return copy;
-    }
-
-    Values normalized() {
-      Values copy = copy();
-      copy.glowRadius = Math.clamp(glowRadius, MIN_RADIUS, MAX_RADIUS);
-      copy.glowOpacity = Math.clamp(glowOpacity, 0, 100);
-      copy.gradientHueShift = Math.clamp(gradientHueShift, -MAX_HUE_SHIFT, MAX_HUE_SHIFT);
-      if (!ChristmasGradientPresets.contains(copy.gradientPreset))
-        copy.gradientPreset = ChristmasGradientPresets.DEFAULT;
-      return copy;
-    }
-  }
-
   private Values values = new Values();
 
   public static @NotNull EffectsSettings getInstance() {
     return ApplicationManager.getApplication().getService(EffectsSettings.class);
+  }
+
+  private static boolean christmasNight(@NotNull Editor editor) {
+    return CHRISTMAS_NIGHT_SCHEME.equals(Scheme.getBaseName(editor.getColorsScheme().getName()));
+  }
+
+  private static boolean rainyNoir(@NotNull Editor editor) {
+    return RAINY_NOIR_SCHEME.equals(Scheme.getBaseName(editor.getColorsScheme().getName()));
+  }
+
+  private static boolean neonOverdrive(@NotNull Editor editor) {
+    return NEON_OVERDRIVE_SCHEME.equals(Scheme.getBaseName(editor.getColorsScheme().getName()));
   }
 
   @Override
@@ -154,15 +127,40 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
         || NEON_OVERDRIVE_SCHEME.equals(name);
   }
 
-  private static boolean christmasNight(@NotNull Editor editor) {
-    return CHRISTMAS_NIGHT_SCHEME.equals(Scheme.getBaseName(editor.getColorsScheme().getName()));
+  public interface Listener {
+    void effectsSettingsChanged();
   }
 
-  private static boolean rainyNoir(@NotNull Editor editor) {
-    return RAINY_NOIR_SCHEME.equals(Scheme.getBaseName(editor.getColorsScheme().getName()));
-  }
+  @EqualsAndHashCode
+  public static final class Values {
+    public boolean glowEnabled = true;
+    public int glowRadius = 6;
+    public int glowOpacity = 60;
+    public boolean gradientEnabled = true;
+    public int gradientHueShift = 45;
+    public String gradientPreset = ChristmasGradientPresets.DEFAULT;
+    public boolean allSchemes = false;
 
-  private static boolean neonOverdrive(@NotNull Editor editor) {
-    return NEON_OVERDRIVE_SCHEME.equals(Scheme.getBaseName(editor.getColorsScheme().getName()));
+    Values copy() {
+      Values copy = new Values();
+      copy.glowEnabled = glowEnabled;
+      copy.glowRadius = glowRadius;
+      copy.glowOpacity = glowOpacity;
+      copy.gradientEnabled = gradientEnabled;
+      copy.gradientHueShift = gradientHueShift;
+      copy.gradientPreset = gradientPreset;
+      copy.allSchemes = allSchemes;
+      return copy;
+    }
+
+    Values normalized() {
+      Values copy = copy();
+      copy.glowRadius = Math.clamp(glowRadius, MIN_RADIUS, MAX_RADIUS);
+      copy.glowOpacity = Math.clamp(glowOpacity, 0, 100);
+      copy.gradientHueShift = Math.clamp(gradientHueShift, -MAX_HUE_SHIFT, MAX_HUE_SHIFT);
+      if (!ChristmasGradientPresets.contains(copy.gradientPreset))
+        copy.gradientPreset = ChristmasGradientPresets.DEFAULT;
+      return copy;
+    }
   }
 }

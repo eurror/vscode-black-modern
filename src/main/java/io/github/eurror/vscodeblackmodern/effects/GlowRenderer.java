@@ -36,13 +36,35 @@ final class GlowRenderer implements CustomHighlighterRenderer {
   private final PaintStats stats;
   private final Map<TintedMask, BufferedImage> tintedMasks = new LinkedHashMap<>(64, 0.75f, true);
 
-  private record TintedMask(BufferedImage source, int color) {}
-
   GlowRenderer(EffectsSettings settings, GlowAtlas atlas, SharedFrame sharedFrame) {
     this.settings = settings;
     this.atlas = atlas;
     this.sharedFrame = sharedFrame;
     this.stats = new PaintStats("glow", atlas);
+  }
+
+  private static boolean inks(CharSequence text, TextRuns.Run run, int[] codes, int index) {
+    if ((codes[index] | 1) == INVISIBLE_GLYPH) return false;
+    char c = text.charAt(run.start() + run.glyphs().getGlyphCharIndex(index));
+    return !Character.isWhitespace(c) && !Character.isSpaceChar(c);
+  }
+
+  private static Rectangle pendingBounds(
+      TextRuns.Run run, Rectangle clip, int padding, double scale) {
+    Rectangle2D bounds = run.glyphs().getVisualBounds();
+    double margin = padding + 2 + Math.ceil(2 / scale);
+    if (!Double.isFinite(margin)
+        || !Double.isFinite(bounds.getMinX())
+        || !Double.isFinite(bounds.getMinY())
+        || !Double.isFinite(bounds.getMaxX())
+        || !Double.isFinite(bounds.getMaxY())) return clip;
+    Rectangle2D dirty =
+        new Rectangle2D.Double(
+            run.x() + bounds.getX() - margin,
+            run.baseline() + bounds.getY() - margin,
+            bounds.getWidth() + 2 * margin,
+            bounds.getHeight() + 2 * margin);
+    return dirty.createIntersection(clip).getBounds().intersection(clip);
   }
 
   @Override
@@ -58,8 +80,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     boolean christmasNight = settings.christmasNightActive(editor);
     boolean rainyNoir = settings.rainyNoirActive(editor);
     boolean neonOverdrive = settings.neonOverdriveActive(editor);
-    int radius =
-        rainyNoir || neonOverdrive ? EffectsSettings.MAX_RADIUS : settings.glowRadius();
+    int radius = rainyNoir || neonOverdrive ? EffectsSettings.MAX_RADIUS : settings.glowRadius();
     int padding = GlowAtlas.padding(radius);
     Rectangle area =
         new Rectangle(
@@ -68,8 +89,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
             clip.width + 2 * padding,
             clip.height + 2 * padding);
     FontRenderContext frc = TextRuns.editorContext(g2.getFontRenderContext());
-    TextRuns.Frame frame =
-        TextRuns.collect(editorEx, area, frc, rainyNoir || neonOverdrive);
+    TextRuns.Frame frame = TextRuns.collect(editorEx, area, frc, rainyNoir || neonOverdrive);
     if (settings.gradientActive(editor)) sharedFrame.publish(editorEx, clip, frc, frame);
     double scale = g2.getTransform().getScaleX();
     if (frame.runs().isEmpty() || !(scale > 0)) return;
@@ -216,27 +236,5 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     return result;
   }
 
-  private static boolean inks(CharSequence text, TextRuns.Run run, int[] codes, int index) {
-    if ((codes[index] | 1) == INVISIBLE_GLYPH) return false;
-    char c = text.charAt(run.start() + run.glyphs().getGlyphCharIndex(index));
-    return !Character.isWhitespace(c) && !Character.isSpaceChar(c);
-  }
-
-  private static Rectangle pendingBounds(
-      TextRuns.Run run, Rectangle clip, int padding, double scale) {
-    Rectangle2D bounds = run.glyphs().getVisualBounds();
-    double margin = padding + 2 + Math.ceil(2 / scale);
-    if (!Double.isFinite(margin)
-        || !Double.isFinite(bounds.getMinX())
-        || !Double.isFinite(bounds.getMinY())
-        || !Double.isFinite(bounds.getMaxX())
-        || !Double.isFinite(bounds.getMaxY())) return clip;
-    Rectangle2D dirty =
-        new Rectangle2D.Double(
-            run.x() + bounds.getX() - margin,
-            run.baseline() + bounds.getY() - margin,
-            bounds.getWidth() + 2 * margin,
-            bounds.getHeight() + 2 * margin);
-    return dirty.createIntersection(clip).getBounds().intersection(clip);
-  }
+  private record TintedMask(BufferedImage source, int color) {}
 }

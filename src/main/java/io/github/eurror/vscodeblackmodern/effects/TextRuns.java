@@ -44,97 +44,6 @@ final class TextRuns {
   private static final int LONG_LINE_CHARS = 1024;
   private static final int LINE_CHUNK_CHARS = 512;
   private static final int MAX_VISIBLE_CHUNKS = 8;
-
-  record Run(
-      int start,
-      int end,
-      Font font,
-      Color color,
-      float x,
-      float baseline,
-      GlyphVector glyphs,
-      boolean exact) {
-    GlyphVector singleGlyph(CharSequence text, int index, FontRenderContext frc) {
-      int code = glyphs.getGlyphCode(index);
-      int from = start + glyphs.getGlyphCharIndex(index);
-      int to =
-          index + 1 < glyphs.getNumGlyphs() ? start + glyphs.getGlyphCharIndex(index + 1) : end;
-      if (from < to) {
-        GlyphVector fromChars = font.createGlyphVector(frc, text.subSequence(from, to).toString());
-        if (fromChars.getNumGlyphs() == 1 && fromChars.getGlyphCode(0) == code) return fromChars;
-      }
-      return font.createGlyphVector(frc, new int[] {code});
-    }
-  }
-
-  private record TokenRange(int start, int end, BitSet tokenStarts) {}
-
-  record Frame(
-      CharSequence text,
-      int start,
-      List<Run> runs,
-      BitSet tokenStarts,
-      List<TokenRange> ranges,
-      List<TextRange> diagnosticErrors,
-      List<TextRange> diagnosticWarnings) {
-    static final Frame EMPTY =
-        new Frame("", 0, List.of(), new BitSet(), List.of(), List.of(), List.of());
-
-    boolean isTokenStart(int offset) {
-      if (ranges.isEmpty()) return tokenStarts.get(offset - start);
-      int low = 0;
-      int high = ranges.size() - 1;
-      while (low <= high) {
-        int mid = (low + high) >>> 1;
-        TokenRange range = ranges.get(mid);
-        if (offset < range.start()) high = mid - 1;
-        else if (offset >= range.end()) low = mid + 1;
-        else return range.tokenStarts().get(offset - range.start());
-      }
-      return false;
-    }
-
-    boolean isDiagnosticError(int offset) {
-      return contains(diagnosticErrors, offset);
-    }
-
-    boolean isDiagnosticWarning(int offset) {
-      return contains(diagnosticWarnings, offset);
-    }
-
-    private static boolean contains(List<TextRange> ranges, int offset) {
-      int low = 0;
-      int high = ranges.size() - 1;
-      while (low <= high) {
-        int mid = (low + high) >>> 1;
-        TextRange range = ranges.get(mid);
-        if (offset < range.getStartOffset()) high = mid - 1;
-        else if (offset >= range.getEndOffset()) low = mid + 1;
-        else return true;
-      }
-      return false;
-    }
-  }
-
-  private record Span(int start, int end) {}
-
-  private static final class SpanBuilder {
-    private final List<Span> spans = new ArrayList<>();
-    private int remaining = MAX_FRAME_CHARS;
-
-    void add(int start, int end) {
-      int length = end - start;
-      if (length <= 0 || length > remaining) return;
-      remaining -= length;
-      if (!spans.isEmpty() && spans.getLast().end() == start) {
-        Span previous = spans.removeLast();
-        spans.add(new Span(previous.start(), end));
-      } else {
-        spans.add(new Span(start, end));
-      }
-    }
-  }
-
   private final EditorEx editor;
   private final CharSequence text;
   private final int start;
@@ -150,7 +59,6 @@ final class TextRuns {
   private final boolean rainyNoir;
   private final Font[][] asciiFonts = new Font[4][];
   private final Map<Integer, Font> otherFonts = new HashMap<>();
-
   private TextRuns(
       EditorEx editor,
       CharSequence text,
@@ -330,6 +238,26 @@ final class TextRuns {
     return grid;
   }
 
+  private static boolean isBreak(char c) {
+    return c == '\n' || c == '\r' || c == '\t';
+  }
+
+  private static boolean hasSurrogates(char[] chars) {
+    for (char c : chars) {
+      if (Character.isSurrogate(c)) return true;
+    }
+    return false;
+  }
+
+  private static Character.UnicodeScript significantScript(int codePoint) {
+    if (codePoint < 0x2ea) return null;
+    Character.UnicodeScript script = Character.UnicodeScript.of(codePoint);
+    return switch (script) {
+      case COMMON, INHERITED, UNKNOWN -> null;
+      default -> script;
+    };
+  }
+
   private void markChunkCuts(List<Integer> chunkCuts) {
     for (int cut : chunkCuts) {
       if (cut <= start || cut >= end) continue;
@@ -477,8 +405,6 @@ final class TextRuns {
     return runs;
   }
 
-  private record Piece(int from, int to, Font font, Color color) {}
-
   private void flushSegment(List<Piece> segment, Rectangle area, List<Run> sink) {
     if (segment.isEmpty()) return;
     try {
@@ -585,23 +511,95 @@ final class TextRuns {
         .getFont();
   }
 
-  private static boolean isBreak(char c) {
-    return c == '\n' || c == '\r' || c == '\t';
-  }
-
-  private static boolean hasSurrogates(char[] chars) {
-    for (char c : chars) {
-      if (Character.isSurrogate(c)) return true;
+  record Run(
+      int start,
+      int end,
+      Font font,
+      Color color,
+      float x,
+      float baseline,
+      GlyphVector glyphs,
+      boolean exact) {
+    GlyphVector singleGlyph(CharSequence text, int index, FontRenderContext frc) {
+      int code = glyphs.getGlyphCode(index);
+      int from = start + glyphs.getGlyphCharIndex(index);
+      int to =
+          index + 1 < glyphs.getNumGlyphs() ? start + glyphs.getGlyphCharIndex(index + 1) : end;
+      if (from < to) {
+        GlyphVector fromChars = font.createGlyphVector(frc, text.subSequence(from, to).toString());
+        if (fromChars.getNumGlyphs() == 1 && fromChars.getGlyphCode(0) == code) return fromChars;
+      }
+      return font.createGlyphVector(frc, new int[] {code});
     }
-    return false;
   }
 
-  private static Character.UnicodeScript significantScript(int codePoint) {
-    if (codePoint < 0x2ea) return null;
-    Character.UnicodeScript script = Character.UnicodeScript.of(codePoint);
-    return switch (script) {
-      case COMMON, INHERITED, UNKNOWN -> null;
-      default -> script;
-    };
+  private record TokenRange(int start, int end, BitSet tokenStarts) {}
+
+  record Frame(
+      CharSequence text,
+      int start,
+      List<Run> runs,
+      BitSet tokenStarts,
+      List<TokenRange> ranges,
+      List<TextRange> diagnosticErrors,
+      List<TextRange> diagnosticWarnings) {
+    static final Frame EMPTY =
+        new Frame("", 0, List.of(), new BitSet(), List.of(), List.of(), List.of());
+
+    private static boolean contains(List<TextRange> ranges, int offset) {
+      int low = 0;
+      int high = ranges.size() - 1;
+      while (low <= high) {
+        int mid = (low + high) >>> 1;
+        TextRange range = ranges.get(mid);
+        if (offset < range.getStartOffset()) high = mid - 1;
+        else if (offset >= range.getEndOffset()) low = mid + 1;
+        else return true;
+      }
+      return false;
+    }
+
+    boolean isTokenStart(int offset) {
+      if (ranges.isEmpty()) return tokenStarts.get(offset - start);
+      int low = 0;
+      int high = ranges.size() - 1;
+      while (low <= high) {
+        int mid = (low + high) >>> 1;
+        TokenRange range = ranges.get(mid);
+        if (offset < range.start()) high = mid - 1;
+        else if (offset >= range.end()) low = mid + 1;
+        else return range.tokenStarts().get(offset - range.start());
+      }
+      return false;
+    }
+
+    boolean isDiagnosticError(int offset) {
+      return contains(diagnosticErrors, offset);
+    }
+
+    boolean isDiagnosticWarning(int offset) {
+      return contains(diagnosticWarnings, offset);
+    }
   }
+
+  private record Span(int start, int end) {}
+
+  private static final class SpanBuilder {
+    private final List<Span> spans = new ArrayList<>();
+    private int remaining = MAX_FRAME_CHARS;
+
+    void add(int start, int end) {
+      int length = end - start;
+      if (length <= 0 || length > remaining) return;
+      remaining -= length;
+      if (!spans.isEmpty() && spans.getLast().end() == start) {
+        Span previous = spans.removeLast();
+        spans.add(new Span(previous.start(), end));
+      } else {
+        spans.add(new Span(start, end));
+      }
+    }
+  }
+
+  private record Piece(int from, int to, Font font, Color color) {}
 }

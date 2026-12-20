@@ -31,13 +31,66 @@ final class GradientRenderer implements CustomHighlighterRenderer {
   private static final float MIN_SATURATION = 0.08f;
   private static final int CLIP_GLYPH_THRESHOLD = 256;
   private static final int MAX_SINGLE_GLYPHS = 4096;
-
-  private record SingleGlyph(Font font, int code, FontRenderContext frc) {}
-
   private final EffectsSettings settings;
   private final SharedFrame sharedFrame;
   private final PaintStats stats = new PaintStats("gradient", null);
   private final Map<SingleGlyph, GlyphVector> singleGlyphs = new HashMap<>();
+
+  private static boolean outsideHorizontalClip(TextRuns.Run run, Rectangle clip) {
+    GlyphVector glyphs = run.glyphs();
+    double margin = run.font().getSize2D() * 2;
+    double end = run.x() + glyphs.getGlyphPosition(glyphs.getNumGlyphs()).getX();
+    if (run.x() <= clip.getMaxX() + margin && end >= clip.x - margin) return false;
+    Rectangle2D bounds = glyphs.getVisualBounds();
+    return run.x() + bounds.getMaxX() < clip.x - 2
+        || run.x() + bounds.getMinX() > clip.getMaxX() + 2;
+  }
+
+  static Color shiftHue(Color color, int degrees) {
+    float[] hsb = Color.RGBtoHSB(color.getRed(), color.getGreen(), color.getBlue(), null);
+    if (hsb[1] < MIN_SATURATION) return color;
+    float hue = hsb[0] + degrees / 360f;
+    hue -= (float) Math.floor(hue);
+    return new Color(Color.HSBtoRGB(hue, hsb[1], hsb[2]) & 0xFFFFFF | color.getAlpha() << 24, true);
+  }
+
+  private static int[] wordsOf(
+      TextRuns.Frame frame, TextRuns.Run run, boolean diagnosticBoundaries) {
+    CharSequence text = frame.text();
+    int[] wordOfChar = new int[run.end() - run.start()];
+    int word = -1;
+    boolean inWord = false;
+    boolean previousError = false;
+    for (int offset = run.start(); offset < run.end(); offset++) {
+      if (Character.isWhitespace(text.charAt(offset))) {
+        wordOfChar[offset - run.start()] = -1;
+        inWord = false;
+        continue;
+      }
+      boolean isError = diagnosticBoundaries && frame.isDiagnosticError(offset);
+      if (!inWord
+          || frame.isTokenStart(offset)
+          || (diagnosticBoundaries && isError != previousError)) word++;
+      inWord = true;
+      previousError = isError;
+      wordOfChar[offset - run.start()] = word;
+    }
+    return wordOfChar;
+  }
+
+  private static Color mix(List<Color> stops, float t, int alpha) {
+    float position = t * (stops.size() - 1);
+    int fromIndex = Math.min((int) position, stops.size() - 1);
+    int toIndex = Math.min(fromIndex + 1, stops.size() - 1);
+    float progress = position - fromIndex;
+    Color from = stops.get(fromIndex);
+    Color to = stops.get(toIndex);
+    return new Color(
+        Math.round(from.getRed() + (to.getRed() - from.getRed()) * progress),
+        Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * progress),
+        Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * progress),
+        alpha);
+  }
 
   @Override
   public @NotNull CustomHighlighterOrder getOrder() {
@@ -84,31 +137,12 @@ final class GradientRenderer implements CustomHighlighterRenderer {
           if (target.getRGB() == run.color().getRGB()) continue;
           stops = List.of(run.color(), target);
         }
-        glyphCount +=
-            paintRun(frame, run, stops, gg, clip, rainyNoir, neonOverdrive);
+        glyphCount += paintRun(frame, run, stops, gg, clip, rainyNoir, neonOverdrive);
       }
     } finally {
       gg.dispose();
     }
     stats.record(startNanos, glyphCount);
-  }
-
-  private static boolean outsideHorizontalClip(TextRuns.Run run, Rectangle clip) {
-    GlyphVector glyphs = run.glyphs();
-    double margin = run.font().getSize2D() * 2;
-    double end = run.x() + glyphs.getGlyphPosition(glyphs.getNumGlyphs()).getX();
-    if (run.x() <= clip.getMaxX() + margin && end >= clip.x - margin) return false;
-    Rectangle2D bounds = glyphs.getVisualBounds();
-    return run.x() + bounds.getMaxX() < clip.x - 2
-        || run.x() + bounds.getMinX() > clip.getMaxX() + 2;
-  }
-
-  static Color shiftHue(Color color, int degrees) {
-    float[] hsb = Color.RGBtoHSB(color.getRed(), color.getGreen(), color.getBlue(), null);
-    if (hsb[1] < MIN_SATURATION) return color;
-    float hue = hsb[0] + degrees / 360f;
-    hue -= (float) Math.floor(hue);
-    return new Color(Color.HSBtoRGB(hue, hsb[1], hsb[2]) & 0xFFFFFF | color.getAlpha() << 24, true);
   }
 
   private int paintRun(
@@ -192,41 +226,5 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     return created;
   }
 
-  private static int[] wordsOf(
-      TextRuns.Frame frame, TextRuns.Run run, boolean diagnosticBoundaries) {
-    CharSequence text = frame.text();
-    int[] wordOfChar = new int[run.end() - run.start()];
-    int word = -1;
-    boolean inWord = false;
-    boolean previousError = false;
-    for (int offset = run.start(); offset < run.end(); offset++) {
-      if (Character.isWhitespace(text.charAt(offset))) {
-        wordOfChar[offset - run.start()] = -1;
-        inWord = false;
-        continue;
-      }
-      boolean isError = diagnosticBoundaries && frame.isDiagnosticError(offset);
-      if (!inWord
-          || frame.isTokenStart(offset)
-          || (diagnosticBoundaries && isError != previousError)) word++;
-      inWord = true;
-      previousError = isError;
-      wordOfChar[offset - run.start()] = word;
-    }
-    return wordOfChar;
-  }
-
-  private static Color mix(List<Color> stops, float t, int alpha) {
-    float position = t * (stops.size() - 1);
-    int fromIndex = Math.min((int) position, stops.size() - 1);
-    int toIndex = Math.min(fromIndex + 1, stops.size() - 1);
-    float progress = position - fromIndex;
-    Color from = stops.get(fromIndex);
-    Color to = stops.get(toIndex);
-    return new Color(
-        Math.round(from.getRed() + (to.getRed() - from.getRed()) * progress),
-        Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * progress),
-        Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * progress),
-        alpha);
-  }
+  private record SingleGlyph(Font font, int code, FontRenderContext frc) {}
 }

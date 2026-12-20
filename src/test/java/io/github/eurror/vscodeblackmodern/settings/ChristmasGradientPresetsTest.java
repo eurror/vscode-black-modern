@@ -5,6 +5,38 @@ import java.util.List;
 import junit.framework.TestCase;
 
 public class ChristmasGradientPresetsTest extends TestCase {
+  private static void assertPreset(
+      String name, ChristmasGradientPresets.Token token, String... stops) {
+    ChristmasGradientPresets.Preset preset = ChristmasGradientPresets.get(name);
+    assertEquals(name, token, preset.token());
+    assertEquals(name, colors(stops), preset.stops());
+  }
+
+  private static List<Color> colors(String... values) {
+    return java.util.Arrays.stream(values)
+        .map(value -> new Color(Integer.parseInt(value, 16)))
+        .toList();
+  }
+
+  private static double contrast(int foreground, int background) {
+    double foregroundLuminance = luminance(foreground);
+    double backgroundLuminance = luminance(background);
+    return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05)
+        / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
+  }
+
+  private static double luminance(int rgb) {
+    double red = linear((rgb >> 16) & 255);
+    double green = linear((rgb >> 8) & 255);
+    double blue = linear(rgb & 255);
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  }
+
+  private static double linear(int channel) {
+    double value = channel / 255.0;
+    return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+  }
+
   public void testNamedPresetsExposeExactColorStopsAndSemanticKinds() {
     assertPreset("Candy Cane", ChristmasGradientPresets.Token.KEYWORD, "F25563", "FFE5E9");
     assertPreset("Golden Star", ChristmasGradientPresets.Token.FUNCTION, "FFE38A", "FF9F1C");
@@ -58,37 +90,5 @@ public class ChristmasGradientPresetsTest extends TestCase {
     assertNull(ChristmasGradientPresets.glowColor(new Color(0x6B8A7A)));
     assertNull(ChristmasGradientPresets.glowColor(new Color(0xE0C9A6)));
     assertNull(ChristmasGradientPresets.glowColor(new Color(0x4A5E53)));
-  }
-
-  private static void assertPreset(
-      String name, ChristmasGradientPresets.Token token, String... stops) {
-    ChristmasGradientPresets.Preset preset = ChristmasGradientPresets.get(name);
-    assertEquals(name, token, preset.token());
-    assertEquals(name, colors(stops), preset.stops());
-  }
-
-  private static List<Color> colors(String... values) {
-    return java.util.Arrays.stream(values)
-        .map(value -> new Color(Integer.parseInt(value, 16)))
-        .toList();
-  }
-
-  private static double contrast(int foreground, int background) {
-    double foregroundLuminance = luminance(foreground);
-    double backgroundLuminance = luminance(background);
-    return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05)
-        / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
-  }
-
-  private static double luminance(int rgb) {
-    double red = linear((rgb >> 16) & 255);
-    double green = linear((rgb >> 8) & 255);
-    double blue = linear(rgb & 255);
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  }
-
-  private static double linear(int channel) {
-    double value = channel / 255.0;
-    return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
   }
 }

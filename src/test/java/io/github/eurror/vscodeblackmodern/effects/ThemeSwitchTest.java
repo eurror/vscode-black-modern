@@ -21,8 +21,6 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 public class ThemeSwitchTest extends BasePlatformTestCase {
-  private record Theme(String directory, String file, String scheme, Color background) {}
-
   public void testRegisteredThemeResourcesExist() throws Exception {
     try (InputStream descriptor = getClass().getResourceAsStream("/META-INF/plugin.xml")) {
       assertNotNull(descriptor);
@@ -43,8 +41,7 @@ public class ThemeSwitchTest extends BasePlatformTestCase {
   }
 
   public void testPluginIsEligibleForUnloadingWithoutRestart() {
-    var plugin =
-        PluginManagerCore.getPlugin(PluginId.getId("io.github.eurror.vscodeblackmodern"));
+    var plugin = PluginManagerCore.getPlugin(PluginId.getId("io.github.eurror.vscodeblackmodern"));
     assertTrue(plugin instanceof PluginMainDescriptor);
     String reason =
         DynamicPlugins.INSTANCE.validateCanUnloadWithoutRestart((PluginMainDescriptor) plugin);
@@ -84,11 +81,7 @@ public class ThemeSwitchTest extends BasePlatformTestCase {
             new Theme("black", "black", "VSCode Black", new Color(0x000000)),
             new Theme("christmas", "christmas_night", "Christmas Night", new Color(0x0E1A15)),
             new Theme("rainy-noir", "rainy_noir", "Rainy Noir", new Color(0x0F1113)),
-            new Theme(
-                "neon-overdrive",
-                "neon_overdrive",
-                "Neon Overdrive",
-                new Color(0x0D0B1A)))) {
+            new Theme("neon-overdrive", "neon_overdrive", "Neon Overdrive", new Color(0x0D0B1A)))) {
       String path =
           "/theme/" + expected.directory() + "/vscode_" + expected.file() + "_islands.theme.json";
       try (InputStream input = getClass().getResourceAsStream(path)) {
@@ -113,4 +106,6 @@ public class ThemeSwitchTest extends BasePlatformTestCase {
       }
     }
   }
+
+  private record Theme(String directory, String file, String scheme, Color background) {}
 }

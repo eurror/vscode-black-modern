@@ -7,6 +7,35 @@ import java.util.List;
 import junit.framework.TestCase;
 
 public class RainyNoirEffectsTest extends TestCase {
+  private static void assertStops(TokenSemantic semantic, String first, String second) {
+    assertEquals(
+        semantic.toString(),
+        List.of(color(first), color(second)),
+        RainyNoirEffects.stopsFor(semantic));
+  }
+
+  private static Color color(String value) {
+    return new Color(Integer.parseInt(value, 16));
+  }
+
+  private static double contrast(int foreground, int background) {
+    double foregroundLuminance = luminance(foreground);
+    double backgroundLuminance = luminance(background);
+    return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05)
+        / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
+  }
+
+  private static double luminance(int rgb) {
+    return 0.2126 * linear((rgb >> 16) & 255)
+        + 0.7152 * linear((rgb >> 8) & 255)
+        + 0.0722 * linear(rgb & 255);
+  }
+
+  private static double linear(int channel) {
+    double value = channel / 255.0;
+    return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+  }
+
   public void testNamedGradientsHaveExactSemanticStops() {
     assertStops(TokenSemantic.KEYWORD, "E6E8EA", "8E9AA6");
     assertStops(TokenSemantic.FUNCTION, "E0C08A", "9C7E52");
@@ -40,23 +69,17 @@ public class RainyNoirEffectsTest extends TestCase {
 
   public void testGlowRgbaRadiusAndExcludedSemanticKindsAreExact() {
     assertEquals(
-        new Color(0xC9, 0xA6, 0x6B, 0x4D),
-        RainyNoirEffects.glowColor(TokenSemantic.FUNCTION));
+        new Color(0xC9, 0xA6, 0x6B, 0x4D), RainyNoirEffects.glowColor(TokenSemantic.FUNCTION));
     assertEquals(
-        new Color(0xD0, 0x5C, 0x5A, 0x59),
-        RainyNoirEffects.glowColor(TokenSemantic.ERROR));
+        new Color(0xD0, 0x5C, 0x5A, 0x59), RainyNoirEffects.glowColor(TokenSemantic.ERROR));
     assertEquals(
-        new Color(0xE6, 0xE8, 0xEA, 0x26),
-        RainyNoirEffects.glowColor(TokenSemantic.KEYWORD));
+        new Color(0xE6, 0xE8, 0xEA, 0x26), RainyNoirEffects.glowColor(TokenSemantic.KEYWORD));
     for (TokenSemantic semantic : TokenSemantic.values()) {
       Color glow = RainyNoirEffects.glowColor(semantic);
       if (glow != null) assertTrue(semantic + " opacity exceeds 35%", glow.getAlpha() <= 89);
     }
-    assertEquals(
-        EffectsSettings.MAX_RADIUS,
-        RainyNoirEffects.glowRadius(TokenSemantic.FUNCTION));
-    assertEquals(
-        EffectsSettings.MAX_RADIUS, RainyNoirEffects.glowRadius(TokenSemantic.ERROR));
+    assertEquals(EffectsSettings.MAX_RADIUS, RainyNoirEffects.glowRadius(TokenSemantic.FUNCTION));
+    assertEquals(EffectsSettings.MAX_RADIUS, RainyNoirEffects.glowRadius(TokenSemantic.ERROR));
     assertEquals(12, RainyNoirEffects.glowRadius(TokenSemantic.KEYWORD));
     for (TokenSemantic semantic :
         List.of(
@@ -99,34 +122,5 @@ public class RainyNoirEffectsTest extends TestCase {
     assertEquals(60, defaults.glowOpacity);
     assertEquals(45, defaults.gradientHueShift);
     assertEquals(ChristmasGradientPresets.DEFAULT, defaults.gradientPreset);
-  }
-
-  private static void assertStops(TokenSemantic semantic, String first, String second) {
-    assertEquals(
-        semantic.toString(),
-        List.of(color(first), color(second)),
-        RainyNoirEffects.stopsFor(semantic));
-  }
-
-  private static Color color(String value) {
-    return new Color(Integer.parseInt(value, 16));
-  }
-
-  private static double contrast(int foreground, int background) {
-    double foregroundLuminance = luminance(foreground);
-    double backgroundLuminance = luminance(background);
-    return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05)
-        / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
-  }
-
-  private static double luminance(int rgb) {
-    return 0.2126 * linear((rgb >> 16) & 255)
-        + 0.7152 * linear((rgb >> 8) & 255)
-        + 0.0722 * linear(rgb & 255);
-  }
-
-  private static double linear(int channel) {
-    double value = channel / 255.0;
-    return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
   }
 }

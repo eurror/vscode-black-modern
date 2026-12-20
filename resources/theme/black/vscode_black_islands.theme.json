@@ -59,63 +59,48 @@
   "ui": {
     "Islands": 1,
     "Island.borderColor": "background",
-
     "*": {
       "background": "background",
       "foreground": "foreground",
-
       "infoForeground": "foregroundInfo",
-
       "selectionInactiveBackground": "selectionInactive",
       "selectionBackgroundInactive": "selectionInactive",
-
       "lightSelectionBackground": "selection",
       "lightSelectionForeground": "foregroundWhite",
       "lightSelectionInactiveBackground": "selectionInactive",
       "lightSelectionInactiveForeground": "foreground",
-
       "disabledBackground": "background",
       "inactiveBackground": "background",
-
       "disabledForeground": "foregroundDisabled",
       "disabledText": "foregroundDisabled",
       "inactiveForeground": "foregroundDisabled",
-
       "acceleratorForeground": "foregroundAccelerator",
       "acceleratorSelectionForeground": "foregroundAccelerator",
-
       "borderColor": "border",
       "disabledBorderColor": "border",
-
       "focusColor": "focus",
       "focusedBorderColor": "background",
-
       "separatorForeground": "separator",
       "separatorColor": "separator",
       "lineSeparatorColor": "separator",
-
       "modifiedItemForeground": "itemModified"
     },
-
     "ActionButton": {
       "hoverBackground": "accentActionHover",
       "hoverBorderColor": "background",
       "pressedBackground": "accentActionPressed",
       "pressedBorderColor": "background"
     },
-
     "Borders": {
       "color": "background",
       "ContrastBorderColor": "borderContrast"
     },
-
     "Button": {
       "startBackground": "backgroundButton",
       "endBackground": "backgroundButton",
       "startBorderColor": "borderButton",
       "endBorderColor": "borderButton",
       "shadowColor": "shadow",
-
       "default": {
         "foreground": "foregroundButton",
         "startBackground": "accentActionPressed",
@@ -127,7 +112,6 @@
         "shadowColor": "shadow"
       }
     },
-
     "ComboBox": {
       "background": "background",
       "nonEditableBackground": "background",
@@ -140,11 +124,9 @@
       }
     },
     "ComboPopup.border": "1,1,1,1,#000000",
-
     "CompletionPopup": {
       "matchForeground": "accentCompletion"
     },
-
     "Component": {
       "errorFocusColor": "focusError",
       "inactiveErrorFocusColor": "focusErrorInactive",
@@ -153,16 +135,12 @@
       "iconColor": "foreground",
       "hoverIconColor": "foregroundWhite"
     },
-
     "Counter": {
       "background": "backgroundCounter",
       "foreground": "background"
     },
-
     "Debugger.EvaluateExpression.background": "background",
-
     "DebuggerPopup.borderColor": "border",
-
     "DefaultTabs": {
       "borderColor": "borderTabs",
       "background": "background",
@@ -172,26 +150,22 @@
       "underlineHeight": 2,
       "underlinedTabBackground": "backgroundTabsUnderlined"
     },
-
     "DragAndDrop": {
       "areaForeground": "foreground",
       "areaBackground": "backgroundDragAndDrop",
       "borderColor": "border"
     },
-
     "Editor": {
       "background": "background",
       "SearchField.background": "background",
       "ToolTip.background": "background"
     },
-
     "EditorTabs": {
       "tabInsets": true,
       "background": "background",
       "underlinedTabBackground": "background",
       "inactiveColoredFileBackground": "backgroundEditorTabInactive"
     },
-
     "FileColor": {
       "Yellow": "fileColorYellow",
       "Green": "fileColorGreen",
@@ -200,44 +174,32 @@
       "Orange": "fileColorOrange",
       "Rose": "fileColorRose"
     },
-
     "List.background": "background",
-
     "MainToolbar": {
       "background": "background",
       "Icon.background": "background"
     },
-
     "MainWindow.Tab.background": "background",
-
     "MemoryIndicator.allocatedBackground": "background",
-
     "Menu.background": "background",
-
     "Notification": {
       "background": "background",
       "borderColor": "background"
     },
-
     "NotificationsToolwindow": {
       "newNotification.background": "backgroundNotification"
     },
-
     "Panel.background": "background",
-
     "ParameterInfo.background": "background",
-
     "Plugins": {
       "borderColor": "borderTransparent"
     },
-
     "Popup": {
       "background": "background",
       "Header.activeBackground": "background",
       "Header.inactiveBackground": "background"
     },
     "PopupMenu.background": "background",
-
     "SearchEverywhere": {
       "Header.background": "background",
       "SearchField.background": "background",
@@ -246,31 +208,21 @@
         "selectedBackground": "backgroundSearchMatch"
       }
     },
-
     "SearchMatch": {
       "startBackground": "accentSearchMatchStart",
       "endBackground": "accentSearchMatchEnd"
     },
-
     "SpeedSearch.background": "background",
-
     "StatusBar.background": "background",
-
     "Table.background": "background",
-
     "TextArea.background": "background",
     "TextField.background": "background",
-
     "TitlePane.background": "background",
-
     "ToggleButton": {
       "onBackground": "accentTabs"
     },
-
     "Toolbar.Floating.borderColor": "background",
-
     "ToolTip.background": "background",
-
     "ToolWindow": {
       "background": "background",
       "Header.background": "background",
@@ -278,9 +230,7 @@
       "Header.borderColor": "borderTransparent",
       "Stripe.background": "background"
     },
-
     "Tree.background": "background",
-
     "WelcomeScreen": {
       "background": "background",
       "borderColor": "borderTransparent",
