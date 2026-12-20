@@ -1,5 +1,7 @@
 package io.github.eurror.vscodeblackmodern.effects.palette;
 
+import static io.github.eurror.vscodeblackmodern.ColorContrast.contrast;
+
 import com.intellij.ui.JBColor;
 import java.awt.Color;
 import java.util.List;
@@ -7,29 +9,12 @@ import junit.framework.TestCase;
 
 public class NeonOverdriveEffectsTest extends TestCase {
   private static void assertStops(TokenSemantic semantic, String first, String second) {
-    assertEquals(List.of(color(first), color(second)), NeonOverdriveEffects.stopsFor(semantic));
+    assertEquals(
+        List.of(color(first), color(second)), SemanticPalette.NEON_OVERDRIVE.stopsFor(semantic));
   }
 
   private static Color color(String value) {
     return new Color(Integer.parseInt(value, 16));
-  }
-
-  private static double contrast(int foreground, int background) {
-    double foregroundLuminance = luminance(foreground);
-    double backgroundLuminance = luminance(background);
-    return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05)
-        / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
-  }
-
-  private static double luminance(int rgb) {
-    return 0.2126 * linear((rgb >> 16) & 255)
-        + 0.7152 * linear((rgb >> 8) & 255)
-        + 0.0722 * linear(rgb & 255);
-  }
-
-  private static double linear(int channel) {
-    double value = channel / 255.0;
-    return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
   }
 
   public void testNamedGradientsHaveExactStops() {
@@ -42,51 +27,35 @@ public class NeonOverdriveEffectsTest extends TestCase {
 
   public void testEverySyntaxAndGradientStopMeetsContrast() {
     int background = 0x0D0B1A;
-    for (TokenSemantic semantic :
+    for (TokenSemantic semantic : TokenSemantic.values()) {
+      int rgb =
+          switch (semantic) {
+            case KEYWORD -> 0xFF2E97;
+            case FUNCTION -> 0x00E5FF;
+            case CONSTANT -> 0x39FF88;
+            case STRING -> 0xFCEE0A;
+            case TYPE -> 0xC77DFF;
+            case TEXT -> 0xE4E1F5;
+            case PARAMETER -> 0xFF9EC7;
+            case NUMBER -> 0xFF7B54;
+            case ANNOTATION -> 0x8C7BFF;
+            case ERROR -> 0xFF3B3B;
+            case WARNING -> 0xFFB000;
+            case COMMENT -> 0x6C6590;
+          };
+      assertEquals(semantic, SemanticPalette.NEON_OVERDRIVE.semanticForColor(new Color(rgb)));
+      double minimum = semantic == TokenSemantic.COMMENT ? 3.0 : 4.5;
+      assertTrue(semantic + " contrast", contrast(rgb, background) >= minimum);
+    }
+    for (TokenSemantic token :
         List.of(
             TokenSemantic.KEYWORD,
             TokenSemantic.FUNCTION,
             TokenSemantic.CONSTANT,
             TokenSemantic.STRING,
-            TokenSemantic.TYPE,
-            TokenSemantic.TEXT,
-            TokenSemantic.PARAMETER,
-            TokenSemantic.NUMBER,
-            TokenSemantic.ANNOTATION,
-            TokenSemantic.ERROR,
-            TokenSemantic.WARNING)) {
-      Color single =
-          semantic == TokenSemantic.KEYWORD
-              ? new Color(0xFF2E97)
-              : semantic == TokenSemantic.FUNCTION
-                  ? new Color(0x00E5FF)
-                  : semantic == TokenSemantic.CONSTANT
-                      ? new Color(0x39FF88)
-                      : semantic == TokenSemantic.STRING
-                          ? new Color(0xFCEE0A)
-                          : semantic == TokenSemantic.TYPE
-                              ? new Color(0xC77DFF)
-                              : semantic == TokenSemantic.TEXT
-                                  ? new Color(0xE4E1F5)
-                                  : semantic == TokenSemantic.PARAMETER
-                                      ? new Color(0xFF9EC7)
-                                      : semantic == TokenSemantic.NUMBER
-                                          ? new Color(0xFF7B54)
-                                          : semantic == TokenSemantic.ANNOTATION
-                                              ? new Color(0x8C7BFF)
-                                              : semantic == TokenSemantic.ERROR
-                                                  ? new Color(0xFF3B3B)
-                                                  : new Color(0xFFB000);
-      assertTrue(semantic + " contrast", contrast(single.getRGB() & 0xFFFFFF, background) >= 4.5);
-    }
-    assertTrue("comment contrast", contrast(0x6C6590, background) >= 3.0);
-    for (List<Color> stops :
-        List.of(
-            NeonOverdriveEffects.stopsFor(TokenSemantic.KEYWORD),
-            NeonOverdriveEffects.stopsFor(TokenSemantic.FUNCTION),
-            NeonOverdriveEffects.stopsFor(TokenSemantic.CONSTANT),
-            NeonOverdriveEffects.stopsFor(TokenSemantic.STRING),
-            NeonOverdriveEffects.stopsFor(TokenSemantic.TYPE))) {
+            TokenSemantic.TYPE)) {
+      List<Color> stops = SemanticPalette.NEON_OVERDRIVE.stopsFor(token);
+      assertNotNull(token.name(), stops);
       for (Color stop : stops) {
         assertTrue("gradient stop " + stop, contrast(stop.getRGB() & 0xFFFFFF, background) >= 4.5);
       }
@@ -95,17 +64,23 @@ public class NeonOverdriveEffectsTest extends TestCase {
 
   public void testGlowRgbaAndExcludedSemanticKindsAreExact() {
     assertEquals(
-        new Color(0xFF, 0x2E, 0x97, 0xB3), NeonOverdriveEffects.glowColor(TokenSemantic.KEYWORD));
+        new Color(0xFF, 0x2E, 0x97, 0xB3),
+        SemanticPalette.NEON_OVERDRIVE.glowColor(TokenSemantic.KEYWORD, false));
     assertEquals(
-        new Color(0x00, 0xE5, 0xFF, 0x99), NeonOverdriveEffects.glowColor(TokenSemantic.FUNCTION));
+        new Color(0x00, 0xE5, 0xFF, 0x99),
+        SemanticPalette.NEON_OVERDRIVE.glowColor(TokenSemantic.FUNCTION, false));
     assertEquals(
-        new Color(0xFC, 0xEE, 0x0A, 0x66), NeonOverdriveEffects.glowColor(TokenSemantic.STRING));
+        new Color(0xFC, 0xEE, 0x0A, 0x66),
+        SemanticPalette.NEON_OVERDRIVE.glowColor(TokenSemantic.STRING, false));
     assertEquals(
-        new Color(0x39, 0xFF, 0x88, 0x80), NeonOverdriveEffects.glowColor(TokenSemantic.CONSTANT));
+        new Color(0x39, 0xFF, 0x88, 0x80),
+        SemanticPalette.NEON_OVERDRIVE.glowColor(TokenSemantic.CONSTANT, false));
     assertEquals(
-        new Color(0xC7, 0x7D, 0xFF, 0x80), NeonOverdriveEffects.glowColor(TokenSemantic.TYPE));
+        new Color(0xC7, 0x7D, 0xFF, 0x80),
+        SemanticPalette.NEON_OVERDRIVE.glowColor(TokenSemantic.TYPE, false));
     assertEquals(
-        new Color(0xFF, 0x3B, 0x3B, 0xB3), NeonOverdriveEffects.glowColor(TokenSemantic.ERROR));
+        new Color(0xFF, 0x3B, 0x3B, 0xB3),
+        SemanticPalette.NEON_OVERDRIVE.glowColor(TokenSemantic.ERROR, false));
     for (TokenSemantic semantic :
         List.of(
             TokenSemantic.TEXT,
@@ -114,21 +89,22 @@ public class NeonOverdriveEffectsTest extends TestCase {
             TokenSemantic.PARAMETER,
             TokenSemantic.ANNOTATION,
             TokenSemantic.WARNING)) {
-      assertNull(semantic.toString(), NeonOverdriveEffects.glowColor(semantic));
-      assertEquals(0, NeonOverdriveEffects.glowRadius(semantic));
+      assertNull(semantic.toString(), SemanticPalette.NEON_OVERDRIVE.glowColor(semantic, false));
+      assertEquals(0, SemanticPalette.NEON_OVERDRIVE.glowRadius(semantic));
     }
   }
 
   public void testGlowUsesGradientFirstStopRgbAndPreservesAlpha() {
-    assertTrue(NeonOverdriveEffects.glowColor(TokenSemantic.KEYWORD, true) instanceof JBColor);
+    assertTrue(
+        SemanticPalette.NEON_OVERDRIVE.glowColor(TokenSemantic.KEYWORD, true) instanceof JBColor);
     assertEquals(
         new Color(0xFF, 0x2E, 0x97, 0xB3),
-        NeonOverdriveEffects.glowColor(TokenSemantic.KEYWORD, true));
+        SemanticPalette.NEON_OVERDRIVE.glowColor(TokenSemantic.KEYWORD, true));
     assertEquals(
         new Color(0x00, 0xE5, 0xFF, 0x99),
-        NeonOverdriveEffects.glowColor(TokenSemantic.FUNCTION, true));
+        SemanticPalette.NEON_OVERDRIVE.glowColor(TokenSemantic.FUNCTION, true));
     assertEquals(
         new Color(0x39, 0xFF, 0x88, 0x80),
-        NeonOverdriveEffects.glowColor(TokenSemantic.CONSTANT, true));
+        SemanticPalette.NEON_OVERDRIVE.glowColor(TokenSemantic.CONSTANT, true));
   }
 }

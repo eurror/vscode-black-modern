@@ -1,5 +1,7 @@
 package io.github.eurror.vscodeblackmodern.settings;
 
+import static io.github.eurror.vscodeblackmodern.ColorContrast.contrast;
+
 import java.awt.Color;
 import java.util.List;
 import junit.framework.TestCase;
@@ -18,25 +20,6 @@ public class ChristmasGradientPresetsTest extends TestCase {
         .toList();
   }
 
-  private static double contrast(int foreground, int background) {
-    double foregroundLuminance = luminance(foreground);
-    double backgroundLuminance = luminance(background);
-    return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05)
-        / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
-  }
-
-  private static double luminance(int rgb) {
-    double red = linear((rgb >> 16) & 255);
-    double green = linear((rgb >> 8) & 255);
-    double blue = linear(rgb & 255);
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  }
-
-  private static double linear(int channel) {
-    double value = channel / 255.0;
-    return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
-  }
-
   public void testNamedPresetsExposeExactColorStopsAndSemanticKinds() {
     assertPreset("Candy Cane", ChristmasGradientPresets.Token.KEYWORD, "F25563", "FFE5E9");
     assertPreset("Golden Star", ChristmasGradientPresets.Token.FUNCTION, "FFE38A", "FF9F1C");
@@ -52,7 +35,7 @@ public class ChristmasGradientPresetsTest extends TestCase {
       if (ChristmasGradientPresets.DEFAULT.equals(name)) continue;
       ChristmasGradientPresets.Preset preset = ChristmasGradientPresets.get(name);
       for (Color stop : preset.stops()) {
-        assertFalse(preset.name() + " uses pure white", Color.WHITE.equals(stop));
+        org.junit.Assert.assertNotEquals(preset.name() + " uses pure white", Color.WHITE, stop);
         assertTrue(
             preset.name() + " stop " + stop, contrast(stop.getRGB() & 0xFFFFFF, background) >= 4.5);
       }

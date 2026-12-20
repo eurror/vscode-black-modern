@@ -1,10 +1,12 @@
 package io.github.eurror.vscodeblackmodern.settings;
 
 import com.intellij.DynamicBundle;
-import com.intellij.openapi.options.Configurable;
+import com.intellij.openapi.options.ConfigurableBase;
+import com.intellij.openapi.options.ConfigurableUi;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
+import com.intellij.ui.components.JBScrollPane;
 import com.intellij.util.ui.FormBuilder;
 import com.intellij.util.ui.UIUtil;
 import javax.swing.JComponent;
@@ -14,128 +16,123 @@ import javax.swing.SpinnerNumberModel;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 
-public final class EffectsConfigurable implements Configurable {
+public final class EffectsConfigurable
+    extends ConfigurableBase<ConfigurableUi<EffectsSettings>, EffectsSettings> {
   private static final DynamicBundle BUNDLE =
       new DynamicBundle(EffectsConfigurable.class, "messages.EffectsBundle");
 
-  private JBCheckBox glowEnabled;
-  private JSpinner glowRadius;
-  private JSpinner glowOpacity;
-  private JBCheckBox gradientEnabled;
-  private JSpinner gradientHueShift;
-  private ComboBox<String> gradientPreset;
-  private ChristmasGradientPresets.Preview gradientPreview;
-  private JBCheckBox allSchemes;
-  private JPanel panel;
-
-  @Override
-  public @Nls String getDisplayName() {
-    return BUNDLE.getMessage("settings.effects.display.name");
+  public EffectsConfigurable() {
+    super(
+        "io.github.eurror.vscodeblackmodern.effects",
+        BUNDLE.getMessage("settings.effects.display.name"),
+        null);
   }
 
   @Override
-  public @NotNull JComponent createComponent() {
-    glowEnabled = new JBCheckBox("Glow behind text");
-    glowRadius =
-        new JSpinner(
-            new SpinnerNumberModel(6, EffectsSettings.MIN_RADIUS, EffectsSettings.MAX_RADIUS, 1));
-    glowOpacity = new JSpinner(new SpinnerNumberModel(60, 0, 100, 5));
-    gradientEnabled = new JBCheckBox("Text gradient");
-    gradientHueShift =
-        new JSpinner(
-            new SpinnerNumberModel(
-                45, -EffectsSettings.MAX_HUE_SHIFT, EffectsSettings.MAX_HUE_SHIFT, 5));
-    gradientPreset = new ComboBox<>(ChristmasGradientPresets.names().toArray(String[]::new));
-    gradientPreview = new ChristmasGradientPresets.Preview();
-    gradientPreset.addActionListener(
-        _ -> gradientPreview.setPreset((String) gradientPreset.getSelectedItem()));
-    allSchemes =
-        new JBCheckBox(
-            "Apply custom effects to every scheme, including schemes outside Cyberpunk, Christmas Night, and Rainy Noir");
-    glowEnabled.addItemListener(_ -> updateEnabledState());
-    gradientEnabled.addItemListener(_ -> updateEnabledState());
-    panel =
-        FormBuilder.createFormBuilder()
-            .addComponent(glowEnabled)
-            .addLabeledComponent("Glow radius (px):", glowRadius)
-            .addLabeledComponent("Cyberpunk / custom glow opacity (%):", glowOpacity)
-            .addSeparator()
-            .addComponent(gradientEnabled)
-            .addLabeledComponent("Christmas Night gradient preset:", gradientPreset)
-            .addLabeledComponent("Gradient preview:", gradientPreview)
-            .addLabeledComponent("Cyberpunk gradient hue shift (°):", gradientHueShift)
-            .addComponent(
-                new JBLabel(
-                    "Christmas Night uses token-specific preset stops and fixed RGBA glow colors. "
-                        + "Rainy Noir uses fixed semantic gradients, selective glow, and diagnostic-only error effects. "
-                        + "Neon Overdrive uses full cyberpunk semantic gradients and fixed RGBA glow. "
-                        + "The Islands theme API only supports solid UI accents; Garland is preview-only.",
-                    UIUtil.ComponentStyle.SMALL,
-                    UIUtil.FontColor.BRIGHTER))
-            .addComponent(
-                new JBLabel(
-                    "Rainy Noir gradients: Headlights—keywords; Streetlamp—functions; Fog—types; "
-                        + "Drizzle—numbers and strings; Neon Sign—semantic error ranges.",
-                    UIUtil.ComponentStyle.SMALL,
-                    UIUtil.FontColor.BRIGHTER))
-            .addSeparator()
-            .addComponent(allSchemes)
-            .addComponent(
-                new JBLabel(
-                    "Effects are paused while Power Save Mode is on.",
-                    UIUtil.ComponentStyle.SMALL,
-                    UIUtil.FontColor.BRIGHTER))
-            .addComponentFillVertically(new JPanel(), 0)
-            .getPanel();
-    reset();
-    return panel;
+  protected @NotNull EffectsSettings getSettings() {
+    return EffectsSettings.getInstance();
   }
 
   @Override
-  public boolean isModified() {
-    return !values().equals(EffectsSettings.getInstance().snapshot());
+  protected @NotNull ConfigurableUi<EffectsSettings> createUi() {
+    Form form = new Form();
+    form.reset(getSettings());
+    return form;
   }
 
-  @Override
-  public void apply() {
-    EffectsSettings.getInstance().update(values());
-  }
+  private static final class Form implements ConfigurableUi<EffectsSettings> {
+    private final JBCheckBox glowEnabled = new JBCheckBox(BUNDLE.getMessage("settings.glow"));
+    private final JSpinner glowRadius =
+        spinner(EffectsSettings.MIN_RADIUS, EffectsSettings.MAX_RADIUS, 1);
+    private final JSpinner glowOpacity = spinner(0, 100, 5);
+    private final JBCheckBox gradientEnabled =
+        new JBCheckBox(BUNDLE.getMessage("settings.gradient"));
+    private final JSpinner gradientHueShift =
+        spinner(-EffectsSettings.MAX_HUE_SHIFT, EffectsSettings.MAX_HUE_SHIFT, 5);
+    private final ComboBox<String> gradientPreset =
+        new ComboBox<>(ChristmasGradientPresets.names().toArray(String[]::new));
+    private final GradientPreview gradientPreview = new GradientPreview();
+    private final JBCheckBox allSchemes = new JBCheckBox(BUNDLE.getMessage("settings.all.schemes"));
+    private final JComponent component;
 
-  @Override
-  public void reset() {
-    EffectsSettings.Values values = EffectsSettings.getInstance().snapshot();
-    glowEnabled.setSelected(values.glowEnabled);
-    glowRadius.setValue(values.glowRadius);
-    glowOpacity.setValue(values.glowOpacity);
-    gradientEnabled.setSelected(values.gradientEnabled);
-    gradientHueShift.setValue(values.gradientHueShift);
-    gradientPreset.setSelectedItem(values.gradientPreset);
-    gradientPreview.setPreset(values.gradientPreset);
-    allSchemes.setSelected(values.allSchemes);
-    updateEnabledState();
-  }
+    Form() {
+      gradientPreset.addActionListener(
+          _ -> gradientPreview.setPreset((String) gradientPreset.getSelectedItem()));
+      glowEnabled.addItemListener(_ -> updateEnabledState());
+      gradientEnabled.addItemListener(_ -> updateEnabledState());
+      JPanel panel =
+          FormBuilder.createFormBuilder()
+              .addComponent(glowEnabled)
+              .addLabeledComponent(BUNDLE.getMessage("settings.glow.radius"), glowRadius)
+              .addLabeledComponent(BUNDLE.getMessage("settings.glow.opacity"), glowOpacity)
+              .addSeparator()
+              .addComponent(gradientEnabled)
+              .addLabeledComponent(BUNDLE.getMessage("settings.gradient.preset"), gradientPreset)
+              .addLabeledComponent(BUNDLE.getMessage("settings.gradient.preview"), gradientPreview)
+              .addLabeledComponent(BUNDLE.getMessage("settings.gradient.hue"), gradientHueShift)
+              .addComponent(note(BUNDLE.getMessage("settings.palette.description")))
+              .addComponent(note(BUNDLE.getMessage("settings.rainy.description")))
+              .addSeparator()
+              .addComponent(allSchemes)
+              .addComponent(note(BUNDLE.getMessage("settings.power.save")))
+              .addComponentFillVertically(new JPanel(), 0)
+              .getPanel();
+      component = new JBScrollPane(panel);
+    }
 
-  @Override
-  public void disposeUIResources() {
-    panel = null;
-  }
+    private static JSpinner spinner(int min, int max, int step) {
+      return new JSpinner(new SpinnerNumberModel(min, min, max, step));
+    }
 
-  private EffectsSettings.Values values() {
-    EffectsSettings.Values values = new EffectsSettings.Values();
-    values.glowEnabled = glowEnabled.isSelected();
-    values.glowRadius = (Integer) glowRadius.getValue();
-    values.glowOpacity = (Integer) glowOpacity.getValue();
-    values.gradientEnabled = gradientEnabled.isSelected();
-    values.gradientHueShift = (Integer) gradientHueShift.getValue();
-    values.gradientPreset = (String) gradientPreset.getSelectedItem();
-    values.allSchemes = allSchemes.isSelected();
-    return values.normalized();
-  }
+    private static JBLabel note(@Nls String text) {
+      return new JBLabel(text, UIUtil.ComponentStyle.SMALL, UIUtil.FontColor.BRIGHTER);
+    }
 
-  private void updateEnabledState() {
-    glowRadius.setEnabled(glowEnabled.isSelected());
-    glowOpacity.setEnabled(glowEnabled.isSelected());
-    gradientHueShift.setEnabled(gradientEnabled.isSelected());
-    gradientPreset.setEnabled(gradientEnabled.isSelected());
+    @Override
+    public @NotNull JComponent getComponent() {
+      return component;
+    }
+
+    @Override
+    public boolean isModified(@NotNull EffectsSettings settings) {
+      return !values().equals(settings.getState());
+    }
+
+    @Override
+    public void apply(@NotNull EffectsSettings settings) {
+      settings.update(values());
+    }
+
+    @Override
+    public void reset(@NotNull EffectsSettings settings) {
+      EffectsSettings.Values values = settings.getState();
+      glowEnabled.setSelected(values.glowEnabled);
+      glowRadius.setValue(values.glowRadius);
+      glowOpacity.setValue(values.glowOpacity);
+      gradientEnabled.setSelected(values.gradientEnabled);
+      gradientHueShift.setValue(values.gradientHueShift);
+      gradientPreset.setSelectedItem(values.gradientPreset);
+      allSchemes.setSelected(values.allSchemes);
+      updateEnabledState();
+    }
+
+    private EffectsSettings.Values values() {
+      EffectsSettings.Values values = new EffectsSettings.Values();
+      values.glowEnabled = glowEnabled.isSelected();
+      values.glowRadius = (Integer) glowRadius.getValue();
+      values.glowOpacity = (Integer) glowOpacity.getValue();
+      values.gradientEnabled = gradientEnabled.isSelected();
+      values.gradientHueShift = (Integer) gradientHueShift.getValue();
+      values.gradientPreset = (String) gradientPreset.getSelectedItem();
+      values.allSchemes = allSchemes.isSelected();
+      return values;
+    }
+
+    private void updateEnabledState() {
+      glowRadius.setEnabled(glowEnabled.isSelected());
+      glowOpacity.setEnabled(glowEnabled.isSelected());
+      gradientHueShift.setEnabled(gradientEnabled.isSelected());
+      gradientPreset.setEnabled(gradientEnabled.isSelected());
+    }
   }
 }

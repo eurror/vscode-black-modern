@@ -4,10 +4,8 @@ import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
-import com.intellij.ui.JBColor;
 import com.intellij.util.ui.UIUtil;
-import io.github.eurror.vscodeblackmodern.effects.palette.NeonOverdriveEffects;
-import io.github.eurror.vscodeblackmodern.effects.palette.RainyNoirEffects;
+import io.github.eurror.vscodeblackmodern.effects.palette.SemanticPalette;
 import io.github.eurror.vscodeblackmodern.effects.palette.TokenSemantic;
 import io.github.eurror.vscodeblackmodern.settings.ChristmasGradientPresets;
 import io.github.eurror.vscodeblackmodern.settings.EffectsSettings;
@@ -21,9 +19,9 @@ import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.util.LinkedHashMap;
-import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.NotNull;
 
 final class GlowRenderer implements CustomHighlighterRenderer {
@@ -31,12 +29,13 @@ final class GlowRenderer implements CustomHighlighterRenderer {
   private static final int MAX_WORD_GLYPHS = 32;
   private static final int MAX_PENDING_RUN_BOUNDS = 16;
   private static final int MAX_PENDING_RUN_GLYPHS = 256;
+  private static final int MAX_TINTED_MASKS = 256;
 
   private final EffectsSettings settings;
   private final GlowAtlas atlas;
   private final SharedFrame sharedFrame;
   private final PaintStats stats;
-  private final Map<TintedMask, BufferedImage> tintedMasks = new LinkedHashMap<>(64, 0.75f, true);
+  private final Map<TintedMask, BufferedImage> tintedMasks = new HashMap<>();
 
   GlowRenderer(EffectsSettings settings, GlowAtlas atlas, SharedFrame sharedFrame) {
     this.settings = settings;
@@ -73,158 +72,39 @@ final class GlowRenderer implements CustomHighlighterRenderer {
   public void paint(
       @NotNull Editor editor, @NotNull RangeHighlighter highlighter, @NotNull Graphics g) {
     sharedFrame.clear();
-    if (!(editor instanceof EditorEx editorEx)
-        || !(g instanceof Graphics2D g2)
-        || !settings.glowActive(editor)) return;
+    if (!(editor instanceof EditorEx editorEx) || !(g instanceof Graphics2D g2)) return;
+    RenderProfile profile = RenderProfile.forEditor(editor, settings);
+    if (!profile.glowActive()) return;
     Rectangle clip = g2.getClipBounds();
     if (clip == null) return;
     long startNanos = System.nanoTime();
-    boolean christmasNight = settings.christmasNightActive(editor);
-    boolean rainyNoir = settings.rainyNoirActive(editor);
-    boolean neonOverdrive = settings.neonOverdriveActive(editor);
-    int radius = rainyNoir || neonOverdrive ? EffectsSettings.MAX_RADIUS : settings.glowRadius();
-    int padding = GlowAtlas.padding(radius);
-    Rectangle area =
-        new Rectangle(
-            clip.x - padding,
-            clip.y - padding,
-            clip.width + 2 * padding,
-            clip.height + 2 * padding);
+    int padding = profile.glowPadding();
+    Rectangle area = new Rectangle(clip);
+    area.grow(padding, padding);
     FontRenderContext frc = TextRuns.editorContext(g2.getFontRenderContext());
-    TextRuns.Frame frame = TextRuns.collect(editorEx, area, frc, rainyNoir || neonOverdrive);
-    if (settings.gradientActive(editor)) sharedFrame.publish(editorEx, clip, frc, frame);
+    TextRuns.Frame frame = TextRuns.collect(editorEx, area, frc, profile.palette() != null);
+    if (profile.gradientActive()) sharedFrame.publish(editorEx, clip, frc, frame);
     double scale = g2.getTransform().getScaleX();
     if (frame.runs().isEmpty() || !(scale > 0)) return;
 
     Graphics2D gg = (Graphics2D) g2.create();
-    int drawn = 0;
-    Rectangle pending = null;
-    int pendingRuns = 0;
+    GlowPass pass = new GlowPass(editor, gg, frame, profile, clip, area, scale);
     try {
-      gg.setComposite(
-          christmasNight || rainyNoir || neonOverdrive
-              ? AlphaComposite.SrcOver
-              : AlphaComposite.getInstance(AlphaComposite.SRC_OVER, settings.glowOpacity()));
+      gg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, profile.glowOpacity()));
       gg.setRenderingHint(
           RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
       gg.scale(1 / scale, 1 / scale);
-      for (TextRuns.Run run : frame.runs()) {
-        Color glowColor = christmasNight ? christmasGlowColor(editor, run.color()) : null;
-        if (christmasNight && glowColor == null) continue;
-        GlyphVector glyphs = run.glyphs();
-        int count = glyphs.getNumGlyphs();
-        int[] codes = glyphs.getGlyphCodes(0, count, null);
-        float[] positions = glyphs.getGlyphPositions(0, count + 1, null);
-        float margin = run.font().getSize2D() * 2;
-        boolean runPending = false;
-        int i = 0;
-        if (neonOverdrive || rainyNoir) {
-          while (i < count) {
-            if (!inks(frame.text(), run, codes, i)) {
-              i++;
-              continue;
-            }
-            TokenSemantic semantic = SemanticResolver.at(frame, run, i, neonOverdrive);
-            Color semanticGlow =
-                neonOverdrive
-                    ? NeonOverdriveEffects.glowColor(semantic, settings.gradientActive(editor))
-                    : RainyNoirEffects.glowColor(semantic, settings.gradientActive(editor));
-            int semanticRadius =
-                neonOverdrive
-                    ? NeonOverdriveEffects.glowRadius(semantic)
-                    : RainyNoirEffects.glowRadius(semantic);
-            if (semanticGlow == null || semanticRadius <= 0) {
-              i++;
-              continue;
-            }
-            int from = i;
-            while (i < count
-                && i - from < MAX_WORD_GLYPHS
-                && inks(frame.text(), run, codes, i)
-                && SemanticResolver.at(frame, run, i, neonOverdrive) == semantic) i++;
-            double left = run.x() + positions[2 * from];
-            double right = run.x() + positions[2 * i];
-            if (left > area.getMaxX() + margin || right + margin < area.x) continue;
-            GlowAtlas.Mask mask = atlas.word(frame.text(), run, from, i, scale, semanticRadius);
-            if (mask == GlowAtlas.PENDING) {
-              runPending = true;
-              continue;
-            }
-            if (mask == null) continue;
-            double top = run.baseline() + positions[2 * from + 1];
-            gg.drawImage(
-                tinted(editor, mask.image(), semanticGlow),
-                (int) Math.round(left * scale) + mask.dx(),
-                (int) Math.round(top * scale) + mask.dy(),
-                null);
-            drawn++;
-          }
-          if (runPending && pending != clip) {
-            if (++pendingRuns > MAX_PENDING_RUN_BOUNDS || count > MAX_PENDING_RUN_GLYPHS) {
-              pending = clip;
-              continue;
-            }
-            Rectangle dirty = pendingBounds(run, clip, padding, scale);
-            if (!dirty.isEmpty()) pending = pending == null ? dirty : pending.union(dirty);
-          }
-          continue;
-        }
-        while (i < count) {
-          if (!inks(frame.text(), run, codes, i)) {
-            i++;
-            continue;
-          }
-
-          int from = i;
-          while (i < count && i - from < MAX_WORD_GLYPHS && inks(frame.text(), run, codes, i)) i++;
-          double left = run.x() + positions[2 * from];
-          double right = run.x() + positions[2 * i];
-          if (left > area.getMaxX() + margin || right + margin < area.x) continue;
-          GlowAtlas.Mask mask = atlas.word(frame.text(), run, from, i, scale, radius);
-          if (mask == GlowAtlas.PENDING) {
-            runPending = true;
-            continue;
-          }
-          if (mask == null) continue;
-          double top = run.baseline() + positions[2 * from + 1];
-          BufferedImage glow =
-              christmasNight ? tinted(editor, mask.image(), glowColor) : mask.image();
-          gg.drawImage(
-              glow,
-              (int) Math.round(left * scale) + mask.dx(),
-              (int) Math.round(top * scale) + mask.dy(),
-              null);
-          drawn++;
-        }
-        if (runPending && pending != clip) {
-          if (++pendingRuns > MAX_PENDING_RUN_BOUNDS || count > MAX_PENDING_RUN_GLYPHS) {
-            pending = clip;
-            continue;
-          }
-          Rectangle dirty = pendingBounds(run, clip, padding, scale);
-          if (!dirty.isEmpty()) pending = pending == null ? dirty : pending.union(dirty);
-        }
-      }
+      for (TextRuns.Run run : frame.runs()) pass.paintRun(run);
     } finally {
       gg.dispose();
     }
-    if (pending != null) atlas.repaintWhenReady(editor.getContentComponent(), pending);
-    stats.record(startNanos, drawn);
-  }
-
-  private Color christmasGlowColor(Editor editor, Color syntaxColor) {
-    Color glow = ChristmasGradientPresets.glowColor(syntaxColor);
-    if (glow == null || !settings.gradientActive(editor)) return glow;
-    List<Color> stops = ChristmasGradientPresets.stopsFor(settings.gradientPreset(), syntaxColor);
-    if (stops == null) return glow;
-    Color first = stops.getFirst();
-    return new JBColor(
-        new Color(first.getRed(), first.getGreen(), first.getBlue(), glow.getAlpha()),
-        new Color(first.getRed(), first.getGreen(), first.getBlue(), glow.getAlpha()));
+    if (pass.pending != null) atlas.repaintWhenReady(editor.getContentComponent(), pass.pending);
+    stats.record(startNanos, pass.drawn);
   }
 
   private BufferedImage tinted(Editor editor, BufferedImage source, Color color) {
-    TintedMask key = new TintedMask(source, color.getRGB());
+    int argb = color.getRGB();
+    TintedMask key = new TintedMask(source, argb);
     BufferedImage cached = tintedMasks.get(key);
     if (cached != null) return cached;
     BufferedImage result =
@@ -233,17 +113,92 @@ final class GlowRenderer implements CustomHighlighterRenderer {
             source.getWidth(),
             source.getHeight(),
             BufferedImage.TYPE_INT_ARGB);
+    int opacity = argb >>> 24;
+    int rgb = argb & 0xFFFFFF;
     for (int y = 0; y < source.getHeight(); y++) {
       for (int x = 0; x < source.getWidth(); x++) {
         int sourceAlpha = source.getRGB(x, y) >>> 24;
-        int alpha = (sourceAlpha * color.getAlpha() + 127) / 255;
-        result.setRGB(x, y, (alpha << 24) | (color.getRGB() & 0xFFFFFF));
+        int alpha = (sourceAlpha * opacity + 127) / 255;
+        result.setRGB(x, y, (alpha << 24) | rgb);
       }
     }
-    if (tintedMasks.size() >= 256) tintedMasks.clear();
+    if (tintedMasks.size() >= MAX_TINTED_MASKS) tintedMasks.clear();
     tintedMasks.put(key, result);
     return result;
   }
 
   private record TintedMask(BufferedImage source, int color) {}
+
+  @RequiredArgsConstructor
+  private final class GlowPass {
+    private final Editor editor;
+    private final Graphics2D graphics;
+    private final TextRuns.Frame frame;
+    private final RenderProfile profile;
+    private final Rectangle clip;
+    private final Rectangle area;
+    private final double scale;
+    private Rectangle pending;
+    private int pendingRuns;
+    private int drawn;
+
+    void paintRun(TextRuns.Run run) {
+      Color tint = null;
+      if (profile.christmasPreset() != null) {
+        tint =
+            ChristmasGradientPresets.glowColor(
+                run.color(), profile.christmasPreset(), profile.gradientActive());
+        if (tint == null) return;
+      }
+      SemanticPalette palette = profile.palette();
+      TokenSemantic base = palette == null ? null : palette.semanticForColor(run.color());
+      GlyphVector glyphs = run.glyphs();
+      int count = glyphs.getNumGlyphs();
+      int[] codes = glyphs.getGlyphCodes(0, count, null);
+      float[] positions = glyphs.getGlyphPositions(0, count + 1, null);
+      float margin = run.font().getSize2D() * 2;
+      boolean runPending = false;
+      int radius = profile.glowRadius();
+      for (int i = 0; i < count; ) {
+        int from = i++;
+        if (!inks(frame.text(), run, codes, from)) continue;
+        TokenSemantic semantic = palette == null ? null : frame.semanticAt(run, from, base);
+        while (i < count
+            && i - from < MAX_WORD_GLYPHS
+            && inks(frame.text(), run, codes, i)
+            && (palette == null || frame.semanticAt(run, i, base) == semantic)) i++;
+        double left = run.x() + positions[2 * from];
+        double right = run.x() + positions[2 * i];
+        if (left > area.getMaxX() + margin || right + margin < area.x) continue;
+        if (palette != null) {
+          tint = palette.glowColor(semantic, profile.gradientActive());
+          if (tint == null) continue;
+          radius = palette.glowRadius(semantic);
+        }
+        GlowMask mask = atlas.word(frame.text(), run, from, i, scale, radius);
+        if (mask == GlowAtlas.PENDING) {
+          runPending = true;
+        } else if (mask != null) {
+          double top = run.baseline() + positions[2 * from + 1];
+          graphics.drawImage(
+              tint == null ? mask.image() : tinted(editor, mask.image(), tint),
+              (int) Math.round(left * scale) + mask.dx(),
+              (int) Math.round(top * scale) + mask.dy(),
+              null);
+          drawn++;
+        }
+      }
+      if (runPending && pending != clip) includePending(run);
+    }
+
+    private void includePending(TextRuns.Run run) {
+      if (++pendingRuns > MAX_PENDING_RUN_BOUNDS
+          || run.glyphs().getNumGlyphs() > MAX_PENDING_RUN_GLYPHS) {
+        pending = clip;
+        return;
+      }
+      Rectangle dirty = pendingBounds(run, clip, profile.glowPadding(), scale);
+      if (!dirty.isEmpty()) pending = pending == null ? dirty : pending.union(dirty);
+    }
+  }
 }

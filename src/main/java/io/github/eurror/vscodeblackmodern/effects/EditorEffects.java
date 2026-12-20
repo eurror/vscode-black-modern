@@ -6,9 +6,7 @@ import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.event.DocumentEvent;
 import com.intellij.openapi.editor.event.DocumentListener;
 import com.intellij.openapi.editor.ex.EditorEx;
-import com.intellij.openapi.editor.ex.MarkupModelEx;
 import com.intellij.openapi.editor.ex.RangeHighlighterEx;
-import com.intellij.openapi.editor.impl.DocumentMarkupModel;
 import com.intellij.openapi.editor.impl.event.MarkupModelListener;
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer;
 import com.intellij.openapi.editor.markup.HighlighterLayer;
@@ -69,10 +67,7 @@ final class EditorEffects implements Disposable {
           }
         };
     editor.getMarkupModel().addMarkupModelListener(this, markupListener);
-    MarkupModelEx documentMarkup =
-        (MarkupModelEx)
-            DocumentMarkupModel.forDocument(editor.getDocument(), editor.getProject(), true);
-    documentMarkup.addMarkupModelListener(this, markupListener);
+    DiagnosticRanges.documentMarkup(editor).addMarkupModelListener(this, markupListener);
   }
 
   private static boolean coversDocument(RangeHighlighter highlighter, int length) {
@@ -83,11 +78,6 @@ final class EditorEffects implements Disposable {
 
   private static int lineStart(Document document, int offset) {
     return document.getLineStartOffset(document.getLineNumber(offset));
-  }
-
-  static int glowInvalidationPadding(boolean rainyNoir, int configuredRadius) {
-    int radius = rainyNoir ? EffectsSettings.MAX_RADIUS : configuredRadius;
-    return GlowAtlas.padding(radius);
   }
 
   private static int lineEnd(Document document, int offset) {
@@ -138,25 +128,22 @@ final class EditorEffects implements Disposable {
   }
 
   private void repaintIfRecolors(RangeHighlighterEx highlighter) {
-    if (highlighter.getCustomRenderer() != null || !glowVisible()) return;
+    if (highlighter.getCustomRenderer() != null) return;
     TextAttributes attributes = highlighter.getTextAttributes(editor.getColorsScheme());
     if (attributes == null || attributes.getForegroundColor() == null) return;
     repaintGlowBleed(highlighter.getStartOffset(), highlighter.getEndOffset());
   }
 
-  private boolean glowVisible() {
-    return editor.getContentComponent().isShowing() && settings.glowActive(editor);
-  }
-
   private void repaintGlowBleed(int startOffset, int endOffset) {
-    if (!glowVisible()) return;
+    if (!editor.getContentComponent().isShowing()
+        || !RenderProfile.forEditor(editor, settings).glowActive()) return;
     synchronized (this) {
       boolean scheduled = dirtyStart <= dirtyEnd;
       dirtyStart = Math.min(dirtyStart, startOffset);
       dirtyEnd = Math.max(dirtyEnd, endOffset);
       if (scheduled) return;
     }
-    ApplicationManager.getApplication().invokeLater(this::flushGlowBleed, o -> editor.isDisposed());
+    ApplicationManager.getApplication().invokeLater(this::flushGlowBleed, _ -> editor.isDisposed());
   }
 
   private void flushGlowBleed() {
@@ -176,10 +163,7 @@ final class EditorEffects implements Disposable {
     int bottom =
         editor.visualLineToY(editor.offsetToVisualLine(lineEnd(document, to), true))
             + editor.getLineHeight();
-    int padding =
-        glowInvalidationPadding(
-            settings.rainyNoirActive(editor) || settings.neonOverdriveActive(editor),
-            settings.glowRadius());
+    int padding = RenderProfile.forEditor(editor, settings).glowPadding();
     JComponent component = editor.getContentComponent();
     Rectangle dirty =
         new Rectangle(0, top - padding, component.getWidth(), bottom - top + 2 * padding)

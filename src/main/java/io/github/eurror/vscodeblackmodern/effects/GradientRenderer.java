@@ -5,9 +5,9 @@ import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.markup.CustomHighlighterOrder;
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
-import com.intellij.ui.JBColor;
-import io.github.eurror.vscodeblackmodern.effects.palette.NeonOverdriveEffects;
-import io.github.eurror.vscodeblackmodern.effects.palette.RainyNoirEffects;
+import io.github.eurror.vscodeblackmodern.effects.palette.PaletteColors;
+import io.github.eurror.vscodeblackmodern.effects.palette.SemanticPalette;
+import io.github.eurror.vscodeblackmodern.effects.palette.TokenSemantic;
 import io.github.eurror.vscodeblackmodern.settings.ChristmasGradientPresets;
 import io.github.eurror.vscodeblackmodern.settings.EffectsSettings;
 import java.awt.Color;
@@ -47,18 +47,15 @@ final class GradientRenderer implements CustomHighlighterRenderer {
         || run.x() + bounds.getMinX() > clip.getMaxX() + 2;
   }
 
-  static Color shiftHue(Color color, int degrees) {
+  private static Color shiftHue(Color color, int degrees) {
     float[] hsb = Color.RGBtoHSB(color.getRed(), color.getGreen(), color.getBlue(), null);
     if (hsb[1] < MIN_SATURATION) return color;
     float hue = hsb[0] + degrees / 360f;
     hue -= (float) Math.floor(hue);
-    return new JBColor(
-        new Color(Color.HSBtoRGB(hue, hsb[1], hsb[2]) & 0xFFFFFF | color.getAlpha() << 24, true),
-        new Color(Color.HSBtoRGB(hue, hsb[1], hsb[2]) & 0xFFFFFF | color.getAlpha() << 24, true));
+    return PaletteColors.rgba(Color.HSBtoRGB(hue, hsb[1], hsb[2]), color.getAlpha());
   }
 
-  private static int[] wordsOf(
-      TextRuns.Frame frame, TextRuns.Run run, boolean diagnosticBoundaries) {
+  private static int[] wordsOf(TextRuns.Frame frame, TextRuns.Run run) {
     CharSequence text = frame.text();
     int[] wordOfChar = new int[run.end() - run.start()];
     int word = -1;
@@ -70,10 +67,8 @@ final class GradientRenderer implements CustomHighlighterRenderer {
         inWord = false;
         continue;
       }
-      boolean isError = diagnosticBoundaries && frame.isDiagnosticError(offset);
-      if (!inWord
-          || frame.isTokenStart(offset)
-          || (diagnosticBoundaries && isError != previousError)) word++;
+      boolean isError = frame.isDiagnosticError(offset);
+      if (!inWord || frame.isTokenStart(offset) || isError != previousError) word++;
       inWord = true;
       previousError = isError;
       wordOfChar[offset - run.start()] = word;
@@ -88,19 +83,21 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     float progress = position - fromIndex;
     Color from = stops.get(fromIndex);
     Color to = stops.get(toIndex);
-    return new JBColor(
-        new Color(
-            Math.round(from.getRed() + (to.getRed() - from.getRed()) * progress),
-            Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * progress),
-            Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * progress),
-            alpha),
-        new Color(
-            Math.round(from.getRed() + (to.getRed() - from.getRed()) * progress),
-            Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * progress),
-            Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * progress),
-            alpha));
+    int red = Math.round(from.getRed() + (to.getRed() - from.getRed()) * progress);
+    int green = Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * progress);
+    int blue = Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * progress);
+    return PaletteColors.rgba(red << 16 | green << 8 | blue, alpha);
   }
 
+  private static List<Color> gradientStops(RenderProfile profile, Color color) {
+    if (profile.christmasPreset() != null)
+      return ChristmasGradientPresets.stopsFor(profile.christmasPreset(), color);
+    Color target = shiftHue(color, profile.hueShift());
+    return target.getRGB() == color.getRGB() ? null : List.of(color, target);
+  }
+
+  // Gradients must run after the editor draws the text; isForeground() is marked for removal.
+  @SuppressWarnings("UnstableApiUsage")
   @Override
   public @NotNull CustomHighlighterOrder getOrder() {
     return CustomHighlighterOrder.AFTER_TEXT;
@@ -109,21 +106,17 @@ final class GradientRenderer implements CustomHighlighterRenderer {
   @Override
   public void paint(
       @NotNull Editor editor, @NotNull RangeHighlighter highlighter, @NotNull Graphics g) {
-    if (!(editor instanceof EditorEx editorEx)
-        || !(g instanceof Graphics2D g2)
-        || !settings.gradientActive(editor)) return;
+    if (!(editor instanceof EditorEx editorEx) || !(g instanceof Graphics2D g2)) return;
+    RenderProfile profile = RenderProfile.forEditor(editor, settings);
+    if (!profile.gradientActive()) return;
     Rectangle clip = g2.getClipBounds();
     if (clip == null) return;
     long startNanos = System.nanoTime();
     FontRenderContext frc = TextRuns.editorContext(g2.getFontRenderContext());
-    boolean rainyNoir = settings.rainyNoirActive(editor);
-    boolean neonOverdrive = settings.neonOverdriveActive(editor);
     TextRuns.Frame frame = sharedFrame.take(editorEx, clip, frc);
     if (frame == null || frame == TextRuns.Frame.EMPTY)
-      frame = TextRuns.collect(editorEx, clip, frc, rainyNoir || neonOverdrive);
+      frame = TextRuns.collect(editorEx, clip, frc, profile.palette() != null);
     if (frame.runs().isEmpty()) return;
-    int hueShift = settings.gradientHueShift();
-    boolean christmasNight = settings.christmasNightActive(editor);
     int ascent = editor.getAscent();
     int lineHeight = editor.getLineHeight();
     Graphics2D gg = (Graphics2D) g2.create();
@@ -133,20 +126,7 @@ final class GradientRenderer implements CustomHighlighterRenderer {
         double top = run.baseline() - ascent;
         if (!run.exact() || top > clip.getMaxY() || top + lineHeight < clip.y) continue;
         if (outsideHorizontalClip(run, clip)) continue;
-        List<Color> stops;
-        if (christmasNight) {
-          stops = ChristmasGradientPresets.stopsFor(settings.gradientPreset(), run.color());
-          if (stops == null) continue;
-        } else if (neonOverdrive) {
-          stops = List.of();
-        } else if (rainyNoir) {
-          stops = List.of();
-        } else {
-          Color target = shiftHue(run.color(), hueShift);
-          if (target.getRGB() == run.color().getRGB()) continue;
-          stops = List.of(run.color(), target);
-        }
-        glyphCount += paintRun(frame, run, stops, gg, clip, rainyNoir, neonOverdrive);
+        glyphCount += paintRun(frame, run, profile, gg, clip);
       }
     } finally {
       gg.dispose();
@@ -155,14 +135,12 @@ final class GradientRenderer implements CustomHighlighterRenderer {
   }
 
   private int paintRun(
-      TextRuns.Frame frame,
-      TextRuns.Run run,
-      List<Color> stops,
-      Graphics2D g,
-      Rectangle clip,
-      boolean rainyNoir,
-      boolean neonOverdrive) {
-    int[] wordOfChar = wordsOf(frame, run, rainyNoir || neonOverdrive);
+      TextRuns.Frame frame, TextRuns.Run run, RenderProfile profile, Graphics2D g, Rectangle clip) {
+    SemanticPalette palette = profile.palette();
+    TokenSemantic base = palette == null ? null : palette.semanticForColor(run.color());
+    List<Color> stops = palette == null ? gradientStops(profile, run.color()) : null;
+    if (palette == null && stops == null) return 0;
+    int[] wordOfChar = wordsOf(frame, run);
     int wordCount = 0;
     for (int word : wordOfChar) wordCount = Math.max(wordCount, word + 1);
     if (wordCount == 0) return 0;
@@ -207,11 +185,7 @@ final class GradientRenderer implements CustomHighlighterRenderer {
       }
       float progress = (float) Math.clamp((positions[2 * i] - wordStart[word]) / width, 0, 1);
       List<Color> glyphStops =
-          neonOverdrive
-              ? NeonOverdriveEffects.stopsFor(SemanticResolver.at(frame, run, i, true))
-              : rainyNoir
-                  ? RainyNoirEffects.stopsFor(SemanticResolver.at(frame, run, i, false))
-                  : stops;
+          palette == null ? stops : palette.stopsFor(frame.semanticAt(run, i, base));
       if (glyphStops == null) continue;
       Color color = mix(glyphStops, progress, run.color().getAlpha());
       if (color.getRGB() == run.color().getRGB()) continue;
