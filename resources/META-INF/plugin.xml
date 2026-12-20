@@ -6,42 +6,33 @@
   <vendor url="https://github.com/eurror">Evr Olzhobai</vendor>
 
   <description>
-    VSCode Dark Modern themes with black, pastel, noir, and cyberpunk palettes (with Islands as well), licensed under the BSD 2-Clause License.
+    VSCode Dark Modern Islands themes with black, pastel, noir, cyberpunk, and Christmas palettes, licensed under the BSD 2-Clause License.
   </description>
 
-  <change-notes>Improved performance for Cyberpunk glow and gradient effects</change-notes>
+  <change-notes>Added VSCode Christmas and Christmas Islands themes; improved Cyberpunk glow and gradient effects</change-notes>
 
   <depends>com.intellij.modules.platform</depends>
 
   <extensions defaultExtensionNs="com.intellij">
-
-    <themeProvider
-        id="4d12058b-e150-433e-bb89-26f833280d30"
-        path="/theme/black/vscode_black.theme.json"/>
     <themeProvider
         id="f2d2d31d-9b11-4a7f-a3ec-86be5d5db2a2"
         path="/theme/black/vscode_black_islands.theme.json"/>
 
     <themeProvider
-        id="cb878364-779c-43e8-bfa4-f2a3b49cbf0e"
-        path="/theme/pastel/vscode_pastel.theme.json"/>
-    <themeProvider
         id="53182d4b-f3f7-4b14-9aab-ed88c0a06f71"
         path="/theme/pastel/vscode_pastel_islands.theme.json"/>
 
-    <themeProvider
-        id="86a3ea98-c3c6-40da-a957-31990ec233ed"
-        path="/theme/noir/vscode_noir_city.theme.json"/>
     <themeProvider
         id="284c2bce-44a1-4eb2-a4a6-1db064769f1f"
         path="/theme/noir/vscode_noir_city_islands.theme.json"/>
 
     <themeProvider
-        id="d8982d65-6afa-4504-969b-5cf70208b164"
-        path="/theme/cyberpunk/vscode_cyberpunk.theme.json"/>
-    <themeProvider
         id="e06e83ca-9f5a-4e22-ba12-dda86b4696a5"
         path="/theme/cyberpunk/vscode_cyberpunk_islands.theme.json"/>
+
+    <themeProvider
+        id="1c77d3a6-6e4c-45a8-9a5e-7e6c1b2f8d40"
+        path="/theme/christmas/vscode_christmas_islands.theme.json"/>
 
     <applicationConfigurable
         parentId="appearance"
