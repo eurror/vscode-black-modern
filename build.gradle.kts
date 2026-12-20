@@ -22,6 +22,10 @@ sourceSets {
 }
 
 dependencies {
+    val lombokVersion = "1.18.48"
+    compileOnly("org.projectlombok:lombok:$lombokVersion")
+    annotationProcessor("org.projectlombok:lombok:$lombokVersion")
+
     intellijPlatform {
         intellijIdea(providers.gradleProperty("platformVersion"))
         testFramework(TestFrameworkType.Platform)
@@ -52,6 +56,9 @@ intellijPlatform {
 tasks {
     withType<JavaCompile> {
         options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
+    }
+    compileJava {
+        options.compilerArgs.add("-Xlint:-processing")
     }
     runIde {
         jvmArgs("-Dvscode.cyberpunk.effects.debug=true")

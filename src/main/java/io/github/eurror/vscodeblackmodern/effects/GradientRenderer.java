@@ -22,8 +22,11 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.NotNull;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class GradientRenderer implements CustomHighlighterRenderer {
   private static final float MIN_SATURATION = 0.08f;
   private static final int CLIP_GLYPH_THRESHOLD = 256;
@@ -35,11 +38,6 @@ final class GradientRenderer implements CustomHighlighterRenderer {
   private final SharedFrame sharedFrame;
   private final PaintStats stats = new PaintStats("gradient", null);
   private final Map<SingleGlyph, GlyphVector> singleGlyphs = new HashMap<>();
-
-  GradientRenderer(EffectsSettings settings, SharedFrame sharedFrame) {
-    this.settings = settings;
-    this.sharedFrame = sharedFrame;
-  }
 
   @Override
   public @NotNull CustomHighlighterOrder getOrder() {

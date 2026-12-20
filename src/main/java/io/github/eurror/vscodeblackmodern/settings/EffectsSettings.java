@@ -11,7 +11,7 @@ import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.colors.EditorColorsScheme;
 import com.intellij.openapi.options.Scheme;
 import com.intellij.util.messages.Topic;
-import java.util.Objects;
+import lombok.EqualsAndHashCode;
 import org.jetbrains.annotations.NotNull;
 
 @Service(Service.Level.APP)
@@ -35,6 +35,7 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
     void effectsSettingsChanged();
   }
 
+  @EqualsAndHashCode
   public static final class Values {
     public boolean glowEnabled = true;
     public int glowRadius = 6;
@@ -64,30 +65,6 @@ public final class EffectsSettings implements PersistentStateComponent<EffectsSe
       if (!ChristmasGradientPresets.contains(copy.gradientPreset))
         copy.gradientPreset = ChristmasGradientPresets.DEFAULT;
       return copy;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-      return o instanceof Values v
-          && glowEnabled == v.glowEnabled
-          && glowRadius == v.glowRadius
-          && glowOpacity == v.glowOpacity
-          && gradientEnabled == v.gradientEnabled
-          && gradientHueShift == v.gradientHueShift
-          && Objects.equals(gradientPreset, v.gradientPreset)
-          && allSchemes == v.allSchemes;
-    }
-
-    @Override
-    public int hashCode() {
-      return Objects.hash(
-          glowEnabled,
-          glowRadius,
-          glowOpacity,
-          gradientEnabled,
-          gradientHueShift,
-          gradientPreset,
-          allSchemes);
     }
   }
 

@@ -1,8 +1,11 @@
 package io.github.eurror.vscodeblackmodern.effects;
 
 import com.intellij.openapi.diagnostic.Logger;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class PaintStats {
   private static final Logger LOG = Logger.getInstance(PaintStats.class);
   private static final boolean ENABLED = Boolean.getBoolean("vscode.cyberpunk.effects.debug");
@@ -15,11 +18,6 @@ final class PaintStats {
   private long totalNanos;
   private long maxNanos;
   private long glyphs;
-
-  PaintStats(String name, @Nullable GlowAtlas atlas) {
-    this.name = name;
-    this.atlas = atlas;
-  }
 
   void record(long startNanos, int glyphCount) {
     if (!ENABLED) return;
