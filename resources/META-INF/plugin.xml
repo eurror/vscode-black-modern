@@ -6,39 +6,39 @@
   <vendor url="https://github.com/eurror">Evr Olzhobai</vendor>
 
   <description>
-    VSCode Dark Modern Islands themes with black, pastel, noir, cyberpunk, and Christmas palettes, licensed under the BSD 2-Clause License.
+    VSCode Dark Modern Islands themes with black, Christmas Night, Rainy Noir, and Neon Overdrive palettes. Neon Overdrive combines a purple-black cyberpunk UI, full semantic token gradients, selective neon glow, and diagnostic warning/error styling. Licensed under the BSD 2-Clause License.
   </description>
 
-  <change-notes>Added VSCode Christmas and Christmas Islands themes; improved Cyberpunk glow and gradient effects</change-notes>
+  <change-notes>Added Neon Overdrive, with the specified cyberpunk UI palette, semantic gradients, and selective RGBA glow effects.</change-notes>
 
   <depends>com.intellij.modules.platform</depends>
 
   <extensions defaultExtensionNs="com.intellij">
+    <bundledColorScheme id="VSCode Black" path="/theme/black/vscode_black.xml"/>
+    <bundledColorScheme id="Christmas Night" path="/theme/christmas/vscode_christmas_night.xml"/>
+    <bundledColorScheme id="Rainy Noir" path="/theme/rainy-noir/vscode_rainy_noir.xml"/>
+    <bundledColorScheme id="Neon Overdrive" path="/theme/neon-overdrive/vscode_neon_overdrive.xml"/>
+
     <themeProvider
         id="f2d2d31d-9b11-4a7f-a3ec-86be5d5db2a2"
         path="/theme/black/vscode_black_islands.theme.json"/>
 
     <themeProvider
-        id="53182d4b-f3f7-4b14-9aab-ed88c0a06f71"
-        path="/theme/pastel/vscode_pastel_islands.theme.json"/>
+        id="aa9cb4cb-04ad-4bfc-a0f6-4b20aa411a77"
+        path="/theme/christmas/vscode_christmas_night_islands.theme.json"/>
 
     <themeProvider
-        id="284c2bce-44a1-4eb2-a4a6-1db064769f1f"
-        path="/theme/noir/vscode_noir_city_islands.theme.json"/>
-
+        id="14976e99-a232-4cec-813c-7185b8f1ba01"
+        path="/theme/rainy-noir/vscode_rainy_noir_islands.theme.json"/>
     <themeProvider
-        id="e06e83ca-9f5a-4e22-ba12-dda86b4696a5"
-        path="/theme/cyberpunk/vscode_cyberpunk_islands.theme.json"/>
-
-    <themeProvider
-        id="1c77d3a6-6e4c-45a8-9a5e-7e6c1b2f8d40"
-        path="/theme/christmas/vscode_christmas_islands.theme.json"/>
+        id="b6d1f3b7-2f5a-4c1b-8e70-31dc1e82ab4a"
+        path="/theme/neon-overdrive/vscode_neon_overdrive_islands.theme.json"/>
 
     <applicationConfigurable
         parentId="appearance"
         id="io.github.eurror.vscodeblackmodern.effects"
         instance="io.github.eurror.vscodeblackmodern.effects.EffectsConfigurable"
-        displayName="VSCode Cyberpunk Effects"/>
+        displayName="VSCode Editor Effects"/>
     <editorFactoryListener implementation="io.github.eurror.vscodeblackmodern.effects.EditorEffectsListener"/>
 
   </extensions>

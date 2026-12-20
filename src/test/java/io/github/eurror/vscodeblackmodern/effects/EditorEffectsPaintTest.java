@@ -1,5 +1,7 @@
 package io.github.eurror.vscodeblackmodern.effects;
 
+import com.intellij.codeInsight.daemon.impl.HighlightInfo;
+import com.intellij.codeInsight.daemon.impl.HighlightInfoType;
 import com.intellij.ide.ui.AntialiasingType;
 import com.intellij.ide.ui.UISettings;
 import com.intellij.openapi.command.WriteCommandAction;
@@ -134,6 +136,249 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
                     }),
                 paintWith(editor, 1, values -> {}))
             > 0);
+  }
+
+  public void testChristmasNightEffectsAreEnabledByDefaultWithoutEnablingEveryScheme() {
+    EditorEx editor = createColoredEditor(CODE);
+    EditorColorsScheme christmas =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    christmas.setName(EffectsSettings.CHRISTMAS_NIGHT_SCHEME);
+    editor.setColorsScheme(christmas);
+    EffectsSettings settings = EffectsSettings.getInstance();
+    assertFalse(settings.snapshot().allSchemes);
+    assertTrue(settings.glowActive(editor));
+    assertTrue(settings.gradientActive(editor));
+
+    EffectsSettings.Values disabled = settings.snapshot();
+    disabled.glowEnabled = false;
+    disabled.gradientEnabled = false;
+    settings.update(disabled);
+    assertFalse(settings.glowActive(editor));
+    assertFalse(settings.gradientActive(editor));
+  }
+
+  public void testRainyNoirEffectsAreEnabledByDefaultWithoutEnablingEveryScheme() {
+    EditorEx editor = createColoredEditor(CODE);
+    EditorColorsScheme rainy =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    rainy.setName(EffectsSettings.RAINY_NOIR_SCHEME);
+    editor.setColorsScheme(rainy);
+    EffectsSettings settings = EffectsSettings.getInstance();
+    assertFalse(settings.snapshot().allSchemes);
+    assertTrue(settings.glowActive(editor));
+    assertTrue(settings.gradientActive(editor));
+  }
+
+  public void testRainyNoirGradientsAndGlowAreSelectiveBySyntaxColor() {
+    EditorEx editor =
+        rainyTokenEditor(
+            "keyword"
+                + " ".repeat(20)
+                + "function"
+                + " ".repeat(20)
+                + "number"
+                + " ".repeat(20)
+                + "plain");
+    BufferedImage baseline =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = false;
+            });
+    BufferedImage gradient =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = true;
+            });
+    int[] boundaries = {0, 7, 27, 35, 55, 61, 81, 86};
+    for (int i = 0; i < 3; i++) {
+      int left =
+          editor.logicalPositionToXY(
+                  new com.intellij.openapi.editor.LogicalPosition(0, boundaries[2 * i]))
+              .x;
+      int right =
+          editor.logicalPositionToXY(
+                  new com.intellij.openapi.editor.LogicalPosition(0, boundaries[2 * i + 1]))
+              .x;
+      assertTrue(
+          "mapped Rainy Noir gradient token " + i + " was not painted",
+          countDifferent(baseline, gradient, new Rectangle(left, 0, right - left, HEIGHT)) > 20);
+    }
+    int plainStart =
+        editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 81)).x;
+    int plainEnd =
+        editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 86)).x;
+    assertEquals(
+        "plain text received a Rainy Noir gradient",
+        0,
+        countDifferent(
+            baseline, gradient, new Rectangle(plainStart, 0, plainEnd - plainStart, HEIGHT)));
+
+    BufferedImage glow =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = true;
+              values.gradientEnabled = false;
+            });
+    int keywordEnd =
+        editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 7)).x;
+    int functionStart =
+        editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 27)).x;
+    int functionEnd =
+        editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 35)).x;
+    int numberStart =
+        editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 55)).x;
+    int numberEnd =
+        editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 61)).x;
+    assertTrue(countDifferent(baseline, glow, new Rectangle(0, 0, keywordEnd, HEIGHT)) > 20);
+    assertTrue(
+        countDifferent(
+                baseline,
+                glow,
+                new Rectangle(functionStart, 0, functionEnd - functionStart, HEIGHT))
+            > 20);
+    assertEquals(
+        "numbers received Rainy Noir glow",
+        0,
+        countDifferent(
+            baseline, glow, new Rectangle(numberStart, 0, numberEnd - numberStart, HEIGHT)));
+  }
+
+  public void testRainyNoirErrorEffectsRequireSemanticErrorRangesNotRedForegrounds() {
+    EditorEx ordinary = rainyRedEditor(false);
+    EditorEx diagnosed = rainyRedEditor(true);
+    assertEquals(Color.BLUE, resolvedRunColorAt(diagnosed, 2, false));
+    assertEquals(
+        "semantic diagnostic foreground contaminated Rainy Noir token runs",
+        Color.RED,
+        resolvedRunColorAt(diagnosed, 2, true));
+    BufferedImage baseline =
+        paintWith(
+            ordinary,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = false;
+            });
+    BufferedImage arbitraryRed = paintWith(ordinary, 1, values -> {});
+    assertEquals(
+        "unrelated red text received Rainy Noir effects",
+        0,
+        countDifferent(baseline, arbitraryRed));
+
+    BufferedImage diagnosedImage = paintWith(diagnosed, 1, values -> {});
+    int split =
+        ordinary.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 45)).x;
+    int end =
+        ordinary.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 54)).x;
+    assertTrue(
+        "semantic error range received neither the error gradient nor glow",
+        countDifferent(arbitraryRed, diagnosedImage, new Rectangle(0, 0, split, HEIGHT)) > 20);
+    assertEquals(
+        "diagnostic error effects leaked into unrelated red text",
+        0,
+        countDifferent(arbitraryRed, diagnosedImage, new Rectangle(split, 0, end - split, HEIGHT)));
+  }
+
+  public void testRainyNoirWarningsKeepOnlyTheEditorUnderline() {
+    EditorEx editor = rainyWarningEditor();
+    BufferedImage baseline =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = false;
+            });
+    BufferedImage enabled = paintWith(editor, 1, values -> {});
+    assertEquals(
+        "warning range received Rainy Noir gradient or glow", 0, countDifferent(baseline, enabled));
+  }
+
+  public void testChristmasNightGradientOnlyRepaintsMappedSyntaxColors() {
+    String text = "keyword plain";
+    EditorEx editor = createColoredEditor(text);
+    EditorColorsScheme christmas =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    christmas.setName(EffectsSettings.CHRISTMAS_NIGHT_SCHEME);
+    editor.setColorsScheme(christmas);
+    editor.setBackgroundColor(new Color(0x0E1A15));
+    addTokenColor(editor, 0, 7, new Color(0xF25563));
+    addTokenColor(editor, 8, 13, new Color(0xE8E4D9));
+
+    BufferedImage plain =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = false;
+            });
+    BufferedImage gradient =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = true;
+              values.gradientPreset = "Candy Cane";
+            });
+
+    int start = editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 0)).x;
+    int split = editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 8)).x;
+    int end = editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 13)).x;
+    assertTrue(
+        "mapped keyword received no gradient",
+        countDifferent(plain, gradient, new Rectangle(start, 0, split - start, HEIGHT)) > 100);
+    assertEquals(
+        "plain text was altered by Christmas token gradients",
+        0,
+        countDifferent(plain, gradient, new Rectangle(split, 0, end - split, HEIGHT)));
+  }
+
+  public void testChristmasNightGlowOnlyUsesMappedSyntaxColors() {
+    EditorEx editor = createColoredEditor("keyword plain");
+    EditorColorsScheme christmas =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    christmas.setName(EffectsSettings.CHRISTMAS_NIGHT_SCHEME);
+    editor.setColorsScheme(christmas);
+    editor.setBackgroundColor(new Color(0x0E1A15));
+    addTokenColor(editor, 0, 7, new Color(0xF25563));
+    addTokenColor(editor, 8, 13, new Color(0xE8E4D9));
+
+    BufferedImage plain =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = false;
+              values.gradientEnabled = false;
+            });
+    BufferedImage glow =
+        paintWith(
+            editor,
+            1,
+            values -> {
+              values.glowEnabled = true;
+              values.gradientEnabled = false;
+            });
+
+    int split = editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 8)).x;
+    int end = editor.logicalPositionToXY(new com.intellij.openapi.editor.LogicalPosition(0, 13)).x;
+    assertTrue(
+        "mapped keyword received no glow",
+        countDifferent(plain, glow, new Rectangle(0, 0, split, HEIGHT)) > 100);
+    assertEquals(
+        "plain text received Christmas glow",
+        0,
+        countDifferent(plain, glow, new Rectangle(split, 0, end - split, HEIGHT)));
   }
 
   public void testGradientRepaintsOnlyExistingInkWithoutLigatures() {
@@ -1257,7 +1502,106 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
               HighlighterTargetArea.EXACT_RANGE);
       index++;
     }
+
     return editor;
+  }
+
+  private EditorEx rainyRedEditor(boolean semanticError) {
+    String text = "error" + " ".repeat(40) + "unrelated";
+    EditorEx editor = createEditor(text, EditorKind.MAIN_EDITOR);
+    EditorColorsScheme rainy =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    rainy.setName(EffectsSettings.RAINY_NOIR_SCHEME);
+    editor.setColorsScheme(rainy);
+    editor.setBackgroundColor(new Color(0x0F1113));
+    editor.getComponent().setSize(WIDTH, HEIGHT);
+    editor.getContentComponent().setSize(WIDTH, HEIGHT);
+    addTokenColor(editor, 0, text.length(), Color.RED);
+    if (semanticError) {
+      TextAttributes attributes = new TextAttributes();
+      attributes.setForegroundColor(Color.BLUE);
+      RangeHighlighter highlighter =
+          editor
+              .getMarkupModel()
+              .addRangeHighlighter(
+                  0, 5, HighlighterLayer.ERROR, attributes, HighlighterTargetArea.EXACT_RANGE);
+      highlighter.setErrorStripeMarkColor(Color.RED);
+      highlighter.setErrorStripeTooltip(
+          HighlightInfo.newHighlightInfo(HighlightInfoType.ERROR)
+              .range(0, 5)
+              .createUnconditionally());
+    }
+
+    return editor;
+  }
+
+  private EditorEx rainyTokenEditor(String text) {
+    EditorEx editor = createEditor(text, EditorKind.MAIN_EDITOR);
+    EditorColorsScheme rainy =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    rainy.setName(EffectsSettings.RAINY_NOIR_SCHEME);
+    editor.setColorsScheme(rainy);
+    editor.setBackgroundColor(new Color(0x0F1113));
+    editor.getSettings().setCaretRowShown(false);
+    editor.getComponent().setSize(WIDTH, HEIGHT);
+    editor.getContentComponent().setSize(WIDTH, HEIGHT);
+    addTokenColor(editor, 0, 7, new Color(0xE6E8EA));
+    addTokenColor(editor, 27, 35, new Color(0xC9A66B));
+    addTokenColor(editor, 55, 61, new Color(0x8FA6BC));
+    addTokenColor(editor, 81, 86, new Color(0xC9CDD1));
+    return editor;
+  }
+
+  private EditorEx rainyWarningEditor() {
+    EditorEx editor = createEditor("keyword", EditorKind.MAIN_EDITOR);
+    EditorColorsScheme rainy =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    rainy.setName(EffectsSettings.RAINY_NOIR_SCHEME);
+    editor.setColorsScheme(rainy);
+    editor.setBackgroundColor(new Color(0x0F1113));
+    editor.getComponent().setSize(WIDTH, HEIGHT);
+    editor.getContentComponent().setSize(WIDTH, HEIGHT);
+    addTokenColor(editor, 0, 7, new Color(0xE6E8EA));
+    RangeHighlighter highlighter =
+        editor
+            .getMarkupModel()
+            .addRangeHighlighter(
+                null, 0, 7, HighlighterLayer.ERROR, HighlighterTargetArea.EXACT_RANGE);
+    highlighter.setErrorStripeMarkColor(new Color(0xA8946A));
+    highlighter.setErrorStripeTooltip(
+        HighlightInfo.newHighlightInfo(HighlightInfoType.WARNING)
+            .range(0, 7)
+            .createUnconditionally());
+    return editor;
+  }
+
+  private static Color resolvedRunColorAt(EditorEx editor, int offset, boolean rainyNoir) {
+    BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+    Graphics2D graphics = image.createGraphics();
+    try {
+      TextRuns.Frame frame =
+          TextRuns.collect(
+              editor,
+              new Rectangle(0, 0, WIDTH, HEIGHT),
+              graphics.getFontRenderContext(),
+              rainyNoir);
+      return frame.runs().stream()
+          .filter(run -> run.start() <= offset && offset < run.end())
+          .map(TextRuns.Run::color)
+          .findFirst()
+          .orElseThrow();
+    } finally {
+      graphics.dispose();
+    }
+  }
+
+  private static void addTokenColor(EditorEx editor, int start, int end, Color color) {
+    TextAttributes attributes = new TextAttributes();
+    attributes.setForegroundColor(color);
+    editor
+        .getMarkupModel()
+        .addRangeHighlighter(
+            start, end, HighlighterLayer.SYNTAX + 2, attributes, HighlighterTargetArea.EXACT_RANGE);
   }
 
   private static void addInlay(EditorEx editor, int offset) {
@@ -1361,6 +1705,17 @@ public class EditorEffectsPaintTest extends BasePlatformTestCase {
     int count = 0;
     for (int y = 0; y < a.getHeight(); y++) {
       for (int x = 0; x < a.getWidth(); x++) {
+        if (a.getRGB(x, y) != b.getRGB(x, y)) count++;
+      }
+    }
+    return count;
+  }
+
+  private static int countDifferent(BufferedImage a, BufferedImage b, Rectangle area) {
+    int count = 0;
+    Rectangle bounds = area.intersection(new Rectangle(0, 0, a.getWidth(), a.getHeight()));
+    for (int y = bounds.y; y < bounds.y + bounds.height; y++) {
+      for (int x = bounds.x; x < bounds.x + bounds.width; x++) {
         if (a.getRGB(x, y) != b.getRGB(x, y)) count++;
       }
     }

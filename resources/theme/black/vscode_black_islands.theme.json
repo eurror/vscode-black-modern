@@ -3,7 +3,7 @@
   "author": "Evr Olzhobai",
   "dark": true,
   "parentTheme": "Islands Dark",
-  "editorScheme": "/theme/black/vscode_black.xml",
+  "editorScheme": "VSCode Black",
   "colors": {
     "background": "#000000",
     "foreground": "#DFDFE0",
@@ -16,15 +16,15 @@
     "selection": "#2B4059",
     "selectionInactive": "#37373d",
     "itemModified": "#1E4D86",
-    "border": "#2f2f2f",
-    "borderContrast": "#4b4c4d",
-    "borderButton": "#525252",
-    "borderButtonActive": "#6099EC",
-    "borderTabs": "#484949",
-    "borderTransparent": "#ffffff12",
-    "separator": "#5A5B5C",
+    "border": "#000000",
+    "borderContrast": "#000000",
+    "borderButton": "#000000",
+    "borderButtonActive": "#000000",
+    "borderTabs": "#000000",
+    "borderTransparent": "#000000",
+    "separator": "#000000",
     "focus": "#24648D",
-    "focusBorder": "#4C8CB5",
+    "focusBorder": "#000000",
     "focusButton": "#245F84",
     "focusAccent": "#45A1F4",
     "focusError": "#843937",
@@ -88,7 +88,7 @@
       "disabledBorderColor": "border",
 
       "focusColor": "focus",
-      "focusedBorderColor": "focusBorder",
+      "focusedBorderColor": "background",
 
       "separatorForeground": "separator",
       "separatorColor": "separator",
@@ -99,13 +99,13 @@
 
     "ActionButton": {
       "hoverBackground": "accentActionHover",
-      "hoverBorderColor": "accentActionHover",
+      "hoverBorderColor": "background",
       "pressedBackground": "accentActionPressed",
-      "pressedBorderColor": "accentActionPressed"
+      "pressedBorderColor": "background"
     },
 
     "Borders": {
-      "color": "backgroundNotification",
+      "color": "background",
       "ContrastBorderColor": "borderContrast"
     },
 
@@ -121,8 +121,8 @@
         "startBackground": "accentActionPressed",
         "endBackground": "accentButtonActive",
         "startBorderColor": "borderButtonActive",
-        "endBorderColor": "accentButtonActive",
-        "focusedBorderColor": "focusAccent",
+        "endBorderColor": "background",
+        "focusedBorderColor": "background",
         "focusColor": "focusButton",
         "shadowColor": "shadow"
       }
@@ -139,7 +139,7 @@
         "nonEditableBackground": "background"
       }
     },
-    "ComboPopup.border": "1,1,1,1,#FFFFFF12",
+    "ComboPopup.border": "1,1,1,1,#000000",
 
     "CompletionPopup": {
       "matchForeground": "accentCompletion"
@@ -216,7 +216,7 @@
 
     "Notification": {
       "background": "background",
-      "borderColor": "backgroundNotification"
+      "borderColor": "background"
     },
 
     "NotificationsToolwindow": {
@@ -267,7 +267,7 @@
       "onBackground": "accentTabs"
     },
 
-    "Toolbar.Floating.borderColor": "backgroundNotification",
+    "Toolbar.Floating.borderColor": "background",
 
     "ToolTip.background": "background",
 
