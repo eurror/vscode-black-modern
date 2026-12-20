@@ -6,11 +6,11 @@ An IntelliJ IDEA theme plugin with dark Islands UI themes and bundled editor col
 
 Rainy Noir pairs a near-black editor (`#0F1113`) with subdued gray syntax colors, a muted UI accent, and restrained token effects. Keywords, functions, types, numbers, and strings have fixed semantic gradients; selective glow is limited to keywords and functions. Error glow and the Neon Sign gradient are restricted to ranges carrying IntelliJ semantic error diagnostics. Warning diagnostics retain their wavy underline and do not receive glow or a gradient.
 
-The Rainy Noir theme provider is available in the IDE's Appearance & Behavior → Appearance theme selector. The `VSCode Editor Effects` settings control the global effects toggle. Rainy Noir uses its specified gradient stops and RGBA glow values; the Christmas Night preset selector and Cyberpunk hue/opacity controls continue to apply to their existing themes.
+The Rainy Noir theme provider is available in the IDE's Appearance & Behavior → Appearance theme selector. The `VSCode Editor Effects` settings control the global effects toggle. Rainy Noir uses its specified gradient stops and RGBA glow values; the Christmas Night preset selector controls its gradients.
 
 ## Other themes
 
-Christmas Night retains its token-specific preset gradients and glow. Cyberpunk retains its existing configurable effects. Effects remain opt-in for other editor color schemes through the existing “apply to every scheme” setting.
+Christmas Night retains its token-specific preset gradients and glow. Effects remain opt-in for other editor color schemes through the existing “apply to every scheme” setting.
 
 ## Screenshot
 

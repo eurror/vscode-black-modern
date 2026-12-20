@@ -278,10 +278,10 @@ public class ThemeResourcesTest extends TestCase {
             "TS.FROM_KEYWORD",
             "XML_PROLOGUE",
             "XML_TAG");
-    for (String theme :
-        List.of("black", "pastel", "noir", "cyberpunk", "christmas", "christmas_night")) {
-      String directory = theme.equals("christmas_night") ? "christmas" : theme;
-      String name = theme.equals("noir") ? "noir_city" : theme;
+    for (String theme : List.of("black", "christmas_night", "rainy_noir")) {
+      String directory =
+          theme.equals("christmas_night") ? "christmas" : theme.replace('_', '-');
+      String name = theme;
       String themePath = "/theme/" + directory + "/vscode_" + name + "_islands.theme.json";
       JsonObject json;
       try (InputStream input = getClass().getResourceAsStream(themePath)) {

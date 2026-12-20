@@ -6,7 +6,7 @@
   <vendor url="https://github.com/eurror">Evr Olzhobai</vendor>
 
   <description>
-    VSCode Dark Modern Islands themes with black, noir, Christmas Night, and Rainy Noir palettes. Rainy Noir adds a low-glare editor palette with semantic token gradients, selective glow, and diagnostic-only error effects; Christmas Night and Cyberpunk effects remain available. Licensed under the BSD 2-Clause License.
+    VSCode Dark Modern Islands themes with black, Christmas Night, and Rainy Noir palettes. Rainy Noir adds a low-glare editor palette with semantic token gradients, selective glow, and diagnostic-only error effects. Licensed under the BSD 2-Clause License.
   </description>
 
   <change-notes>Added Rainy Noir, diagnostic-scoped error effects, and Rainy Noir semantic gradients; preserved Christmas Night and Cyberpunk effects</change-notes>
@@ -15,10 +15,6 @@
 
   <extensions defaultExtensionNs="com.intellij">
     <bundledColorScheme id="VSCode Black" path="/theme/black/vscode_black.xml"/>
-    <bundledColorScheme id="VSCode Pastel" path="/theme/pastel/vscode_pastel.xml"/>
-    <bundledColorScheme id="VSCode Noir City" path="/theme/noir/vscode_noir_city.xml"/>
-    <bundledColorScheme id="VSCode Cyberpunk" path="/theme/cyberpunk/vscode_cyberpunk.xml"/>
-    <bundledColorScheme id="VSCode Christmas" path="/theme/christmas/vscode_christmas.xml"/>
     <bundledColorScheme id="Christmas Night" path="/theme/christmas/vscode_christmas_night.xml"/>
     <bundledColorScheme id="Rainy Noir" path="/theme/rainy-noir/vscode_rainy_noir.xml"/>
 

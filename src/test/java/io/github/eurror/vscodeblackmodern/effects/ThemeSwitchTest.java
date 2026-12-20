@@ -1,9 +1,13 @@
 package io.github.eurror.vscodeblackmodern.effects;
 
+import com.intellij.ide.plugins.DynamicPlugins;
+import com.intellij.ide.plugins.PluginMainDescriptor;
+import com.intellij.ide.plugins.PluginManagerCore;
 import com.intellij.ide.ui.UITheme;
 import com.intellij.openapi.editor.colors.EditorColorsManager;
 import com.intellij.openapi.editor.colors.EditorColorsScheme;
 import com.intellij.openapi.editor.colors.impl.EditorColorsManagerImplKt;
+import com.intellij.openapi.extensions.PluginId;
 import com.intellij.openapi.options.SchemeManager;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import java.awt.Color;
@@ -13,9 +17,39 @@ import java.util.HashMap;
 import java.util.List;
 import javax.xml.parsers.DocumentBuilderFactory;
 import kotlin.sequences.SequencesKt;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 public class ThemeSwitchTest extends BasePlatformTestCase {
   private record Theme(String directory, String file, String scheme, Color background) {}
+
+  public void testRegisteredThemeResourcesExist() throws Exception {
+    try (InputStream descriptor = getClass().getResourceAsStream("/META-INF/plugin.xml")) {
+      assertNotNull(descriptor);
+      Element root =
+          DocumentBuilderFactory.newInstance()
+              .newDocumentBuilder()
+              .parse(descriptor)
+              .getDocumentElement();
+      for (String extension : List.of("bundledColorScheme", "themeProvider")) {
+        NodeList resources = root.getElementsByTagName(extension);
+        assertTrue(resources.getLength() > 0);
+        for (int i = 0; i < resources.getLength(); i++) {
+          String path = ((Element) resources.item(i)).getAttribute("path");
+          assertNotNull(path, getClass().getResource(path));
+        }
+      }
+    }
+  }
+
+  public void testPluginIsEligibleForUnloadingWithoutRestart() {
+    var plugin =
+        PluginManagerCore.getPlugin(PluginId.getId("io.github.eurror.vscodeblackmodern"));
+    assertTrue(plugin instanceof PluginMainDescriptor);
+    String reason =
+        DynamicPlugins.INSTANCE.validateCanUnloadWithoutRestart((PluginMainDescriptor) plugin);
+    assertNull(reason, reason);
+  }
 
   public void testRainyNoirThemeProviderReferencesItsRegisteredEditorScheme() throws Exception {
     String path = "/theme/rainy-noir/vscode_rainy_noir_islands.theme.json";
@@ -48,10 +82,6 @@ public class ThemeSwitchTest extends BasePlatformTestCase {
     for (Theme expected :
         List.of(
             new Theme("black", "black", "VSCode Black", new Color(0x000000)),
-            new Theme("pastel", "pastel", "VSCode Pastel", new Color(0x292632)),
-            new Theme("noir", "noir_city", "VSCode Noir City", new Color(0x050509)),
-            new Theme("cyberpunk", "cyberpunk", "VSCode Cyberpunk", new Color(0x0C0A1B)),
-            new Theme("christmas", "christmas", "VSCode Christmas", new Color(0x0D1711)),
             new Theme("christmas", "christmas_night", "Christmas Night", new Color(0x0E1A15)),
             new Theme("rainy-noir", "rainy_noir", "Rainy Noir", new Color(0x0F1113)))) {
       String path =
