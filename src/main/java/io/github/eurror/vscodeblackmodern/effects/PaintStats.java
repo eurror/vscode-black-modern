@@ -36,7 +36,7 @@ final class PaintStats {
             : String.format(" atlas=%d masks (%.1f MB)", atlas.size(), atlas.bytes() / 1048576.0);
     LOG.info(
         String.format(
-            "[CyberpunkEffects] %s: paints=%d avg=%dus max=%dus glyphs/paint=%d%s",
+            "[CyberpunkEffects] %s: paints=%d avg=%dus max=%dus draws/paint=%d%s",
             name, paints, totalNanos / paints / 1000, maxNanos / 1000, glyphs / paints, cache));
     windowStart = now;
     paints = 0;

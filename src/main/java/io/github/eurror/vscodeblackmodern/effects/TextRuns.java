@@ -1,6 +1,8 @@
 package io.github.eurror.vscodeblackmodern.effects;
 
+import com.intellij.ide.ui.UISettings;
 import com.intellij.openapi.editor.Caret;
+import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.FoldRegion;
 import com.intellij.openapi.editor.Inlay;
 import com.intellij.openapi.editor.SoftWrap;
@@ -18,6 +20,7 @@ import com.intellij.openapi.editor.markup.HighlighterTargetArea;
 import com.intellij.openapi.editor.markup.TextAttributes;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
@@ -37,6 +40,9 @@ final class TextRuns {
   private static final int ASCII_CACHE_SIZE = 128;
   private static final int MAX_SPARSE_VISUAL_LINES = 256;
   private static final int MAX_SPARSE_FOLDS = 256;
+  private static final int LONG_LINE_CHARS = 1024;
+  private static final int LINE_CHUNK_CHARS = 512;
+  private static final int MAX_VISIBLE_CHUNKS = 8;
 
   record Run(
       int start,
@@ -131,6 +137,13 @@ final class TextRuns {
     fontPreferences = editor.getColorsScheme().getFontPreferences();
   }
 
+  static @NotNull FontRenderContext editorContext(@NotNull FontRenderContext context) {
+    Object fractionalMetrics = UISettings.getEditorFractionalMetricsHint();
+    if (context.getFractionalMetricsHint() == fractionalMetrics) return context;
+    return new FontRenderContext(
+        context.getTransform(), context.getAntiAliasingHint(), fractionalMetrics);
+  }
+
   static @NotNull Frame collect(
       @NotNull EditorEx editor, @NotNull Rectangle area, @NotNull FontRenderContext frc) {
     CharSequence text = editor.getDocument().getImmutableCharSequence();
@@ -141,13 +154,24 @@ final class TextRuns {
     int end =
         Math.min(text.length(), editor.visualPositionToOffset(new VisualPosition(lastLine + 1, 0)));
     if (end <= start) return Frame.EMPTY;
-    if (end - start > MAX_FRAME_CHARS)
+    if (end - start > MAX_FRAME_CHARS || hasLongLine(editor.getDocument(), start, end))
       return collectSparse(editor, text, area, frc, firstLine, lastLine);
     TextRuns collector = new TextRuns(editor, text, start, end, frc);
     collector.resolveAttributes();
     collector.excludeSelectionWithOwnForeground();
     collector.resolveLayoutBreaks();
     return new Frame(text, start, collector.buildRuns(area), collector.tokenStarts, List.of());
+  }
+
+  private static boolean hasLongLine(Document document, int start, int end) {
+    int first = document.getLineNumber(start);
+    int last = document.getLineNumber(end - 1);
+    if (last - first > MAX_SPARSE_VISUAL_LINES) return true;
+    for (int line = first; line <= last; line++) {
+      if (document.getLineEndOffset(line) - document.getLineStartOffset(line) > LONG_LINE_CHARS)
+        return true;
+    }
+    return false;
   }
 
   private static Frame collectSparse(
@@ -158,28 +182,27 @@ final class TextRuns {
       int firstLine,
       int lastLine) {
     SpanBuilder builder = new SpanBuilder();
+    List<Integer> chunkCuts = new ArrayList<>();
     int from = editor.visualPositionToOffset(new VisualPosition(firstLine, 0));
     for (int line = firstLine, count = 0;
         line <= lastLine && from < text.length() && count < MAX_SPARSE_VISUAL_LINES;
         line++, count++) {
       int to = editor.visualPositionToOffset(new VisualPosition(line + 1, 0));
-      if (to - from <= MAX_FRAME_CHARS) {
-        builder.add(from, to);
+      if (to - from <= LONG_LINE_CHARS) {
+        addUnfolded(editor, builder, from, to);
       } else {
-        List<FoldRegion> overlapping = editor.getFoldingModel().getRegionsOverlappingWith(from, to);
-        if (overlapping.size() <= MAX_SPARSE_FOLDS) {
-          List<FoldRegion> folds = new ArrayList<>(overlapping);
-          folds.removeIf(FoldRegion::isExpanded);
-          folds.sort(Comparator.comparingInt(FoldRegion::getStartOffset));
-          int cursor = from;
-          for (FoldRegion fold : folds) {
-            int foldStart = Math.clamp(fold.getStartOffset(), from, to);
-            int foldEnd = Math.clamp(fold.getEndOffset(), from, to);
-            if (foldStart > cursor) builder.add(cursor, foldStart);
-            cursor = Math.max(cursor, foldEnd);
-          }
-          builder.add(cursor, to);
+        int y = editor.visualLineToY(line);
+        int first = chunkOf(text, from, to, offsetAt(editor, area.x, y) - 1);
+        int last = chunkOf(text, from, to, offsetAt(editor, area.x + area.width, y) + 1);
+        if (last - first > MAX_VISIBLE_CHUNKS) {
+          addUnfolded(editor, builder, from, to);
+          from = to;
+          continue;
         }
+        for (int chunk = first + 1; chunk <= last; chunk++)
+          chunkCuts.add(chunkCut(text, from, to, chunk));
+        addUnfolded(
+            editor, builder, chunkCut(text, from, to, first), chunkCut(text, from, to, last + 1));
       }
       from = to;
       if (builder.remaining == 0) break;
@@ -191,11 +214,59 @@ final class TextRuns {
       collector.resolveAttributes();
       collector.excludeSelectionWithOwnForeground();
       collector.resolveLayoutBreaks();
+      collector.markChunkCuts(chunkCuts);
       runs.addAll(collector.buildRuns(area));
       ranges.add(new TokenRange(span.start(), span.end(), collector.tokenStarts));
     }
     if (runs.isEmpty()) return Frame.EMPTY;
     return new Frame(text, 0, runs, new BitSet(), ranges);
+  }
+
+  private static void addUnfolded(EditorEx editor, SpanBuilder builder, int from, int to) {
+    if (to - from <= MAX_FRAME_CHARS) {
+      builder.add(from, to);
+      return;
+    }
+    List<FoldRegion> overlapping = editor.getFoldingModel().getRegionsOverlappingWith(from, to);
+    if (overlapping.size() > MAX_SPARSE_FOLDS) return;
+    List<FoldRegion> folds = new ArrayList<>(overlapping);
+    folds.removeIf(FoldRegion::isExpanded);
+    folds.sort(Comparator.comparingInt(FoldRegion::getStartOffset));
+    int cursor = from;
+    for (FoldRegion fold : folds) {
+      int foldStart = Math.clamp(fold.getStartOffset(), from, to);
+      int foldEnd = Math.clamp(fold.getEndOffset(), from, to);
+      if (foldStart > cursor) builder.add(cursor, foldStart);
+      cursor = Math.max(cursor, foldEnd);
+    }
+    builder.add(cursor, to);
+  }
+
+  private static int offsetAt(EditorEx editor, int x, int y) {
+    return editor.visualPositionToOffset(editor.xyToVisualPosition(new Point(Math.max(0, x), y)));
+  }
+
+  private static int chunkOf(CharSequence text, int from, int to, int offset) {
+    int chunk = Math.max(0, offset - from) / LINE_CHUNK_CHARS;
+    return chunk > 0 && chunkCut(text, from, to, chunk) > offset ? chunk - 1 : chunk;
+  }
+
+  private static int chunkCut(CharSequence text, int from, int to, int chunk) {
+    if (chunk <= 0) return from;
+    int grid = from + chunk * LINE_CHUNK_CHARS;
+    if (grid >= to) return to;
+    for (int i = grid, limit = Math.min(to, grid + LINE_CHUNK_CHARS); i < limit; i++) {
+      if (Character.isWhitespace(text.charAt(i))) return i;
+    }
+    return grid;
+  }
+
+  private void markChunkCuts(List<Integer> chunkCuts) {
+    for (int cut : chunkCuts) {
+      if (cut <= start || cut >= end) continue;
+      layoutBreaks.set(cut - start);
+      tokenStarts.set(cut - start);
+    }
   }
 
   private void resolveAttributes() {

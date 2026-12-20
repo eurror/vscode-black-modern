@@ -11,12 +11,12 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
-import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import org.jetbrains.annotations.NotNull;
 
 final class GlowRenderer implements CustomHighlighterRenderer {
   private static final int INVISIBLE_GLYPH = 0xFFFF;
+  private static final int MAX_WORD_GLYPHS = 32;
   private static final int MAX_PENDING_RUN_BOUNDS = 16;
   private static final int MAX_PENDING_RUN_GLYPHS = 256;
 
@@ -50,14 +50,14 @@ final class GlowRenderer implements CustomHighlighterRenderer {
             clip.y - padding,
             clip.width + 2 * padding,
             clip.height + 2 * padding);
-    FontRenderContext frc = g2.getFontRenderContext();
+    FontRenderContext frc = TextRuns.editorContext(g2.getFontRenderContext());
     TextRuns.Frame frame = TextRuns.collect(editorEx, area, frc);
     if (settings.gradientActive(editor)) sharedFrame.publish(editorEx, clip, frc, frame);
     double scale = g2.getTransform().getScaleX();
     if (frame.runs().isEmpty() || !(scale > 0)) return;
 
     Graphics2D gg = (Graphics2D) g2.create();
-    int glyphCount = 0;
+    int drawn = 0;
     Rectangle pending = null;
     int pendingRuns = 0;
     try {
@@ -67,32 +67,38 @@ final class GlowRenderer implements CustomHighlighterRenderer {
       gg.scale(1 / scale, 1 / scale);
       for (TextRuns.Run run : frame.runs()) {
         GlyphVector glyphs = run.glyphs();
+        int count = glyphs.getNumGlyphs();
+        int[] codes = glyphs.getGlyphCodes(0, count, null);
+        float[] positions = glyphs.getGlyphPositions(0, count + 1, null);
         float margin = run.font().getSize2D() * 2;
         boolean runPending = false;
-        for (int i = 0, count = glyphs.getNumGlyphs(); i < count; i++) {
-          int code = glyphs.getGlyphCode(i);
-          if ((code | 1) == INVISIBLE_GLYPH) continue;
-          Point2D position = glyphs.getGlyphPosition(i);
-          double x = run.x() + position.getX();
-          if (x > area.getMaxX() || x + margin < area.x) continue;
-          GlowAtlas.Mask mask = atlas.mask(frame.text(), run, i, scale, radius);
+        int i = 0;
+        while (i < count) {
+          if (!inks(frame.text(), run, codes, i)) {
+            i++;
+            continue;
+          }
+          int from = i;
+          while (i < count && i - from < MAX_WORD_GLYPHS && inks(frame.text(), run, codes, i)) i++;
+          double left = run.x() + positions[2 * from];
+          double right = run.x() + positions[2 * i];
+          if (left > area.getMaxX() + margin || right + margin < area.x) continue;
+          GlowAtlas.Mask mask = atlas.word(frame.text(), run, from, i, scale, radius);
           if (mask == GlowAtlas.PENDING) {
             runPending = true;
             continue;
           }
           if (mask == null) continue;
-          double y = run.baseline() + position.getY();
+          double top = run.baseline() + positions[2 * from + 1];
           gg.drawImage(
               mask.image(),
-              (int) Math.round(x * scale) + mask.dx(),
-              (int) Math.round(y * scale) + mask.dy(),
+              (int) Math.round(left * scale) + mask.dx(),
+              (int) Math.round(top * scale) + mask.dy(),
               null);
-          glyphCount++;
+          drawn++;
         }
         if (runPending && pending != clip) {
-          // Dense misses are cheaper to repaint as one clip than to measure individually.
-          if (++pendingRuns > MAX_PENDING_RUN_BOUNDS
-              || glyphs.getNumGlyphs() > MAX_PENDING_RUN_GLYPHS) {
+          if (++pendingRuns > MAX_PENDING_RUN_BOUNDS || count > MAX_PENDING_RUN_GLYPHS) {
             pending = clip;
             continue;
           }
@@ -104,7 +110,13 @@ final class GlowRenderer implements CustomHighlighterRenderer {
       gg.dispose();
     }
     if (pending != null) atlas.repaintWhenReady(editor.getContentComponent(), pending);
-    stats.record(startNanos, glyphCount);
+    stats.record(startNanos, drawn);
+  }
+
+  private static boolean inks(CharSequence text, TextRuns.Run run, int[] codes, int index) {
+    if ((codes[index] | 1) == INVISIBLE_GLYPH) return false;
+    char c = text.charAt(run.start() + run.glyphs().getGlyphCharIndex(index));
+    return !Character.isWhitespace(c) && !Character.isSpaceChar(c);
   }
 
   private static Rectangle pendingBounds(
