@@ -228,7 +228,6 @@
         <option name="DART_SECONDARY_KEYWORD_WITH_BG">
             <value>
                 <option name="FOREGROUND" value="cc85c6"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="DEFAULT_BLOCK_COMMENT">
@@ -365,7 +364,6 @@
         <option name="DEFAULT_SECONDARY_KEYWORD_WITH_BG">
             <value>
                 <option name="FOREGROUND" value="cc85c6"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="DEFAULT_SEMICOLON">
@@ -585,7 +583,6 @@
         <option name="JS.FROM_KEYWORD">
             <value>
                 <option name="FOREGROUND" value="cc85c6"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="JS.GLOBAL_FUNCTION" baseAttributes="DEFAULT_FUNCTION_DECLARATION"/>
@@ -973,13 +970,11 @@
         <option name="PY.CLASS_REFERENCE">
             <value>
                 <option name="FOREGROUND" value="47ccb1"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="PY.Jupyter.CLASS_REFERENCE">
             <value>
                 <option name="FOREGROUND" value="47ccb1"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="PY.DECORATOR">
@@ -996,25 +991,21 @@
         <option name="PY.FUNCTION_CALL">
             <value>
                 <option name="FOREGROUND" value="e6e6aa"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="PY.Jupyter.FUNCTION_CALL">
             <value>
                 <option name="FOREGROUND" value="e6e6aa"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="PY.IMPORTS">
             <value>
                 <option name="FOREGROUND" value="47ccb1"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="PY.Jupyter.IMPORTS">
             <value>
                 <option name="FOREGROUND" value="47ccb1"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="PY.KEYWORD_ARGUMENT">
@@ -1045,13 +1036,11 @@
         <option name="PY.SECONDARY_KEYWORD_WITH_BG">
             <value>
                 <option name="FOREGROUND" value="cc85c6"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="PY.Jupyter.SECONDARY_KEYWORD_WITH_BG">
             <value>
                 <option name="FOREGROUND" value="cc85c6"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="PY.SELF_PARAMETER">
@@ -1074,7 +1063,6 @@
         </option>
         <option name="ReSharper.ASP_NET_RAZOR_CODE_BLOCK">
             <value>
-                <option name="BACKGROUND" value="050509"/>
                 <option name="EFFECT_TYPE" value="5"/>
             </value>
         </option>
@@ -1181,7 +1169,6 @@
         <option name="TS.FROM_KEYWORD">
             <value>
                 <option name="FOREGROUND" value="cc85c6"/>
-                <option name="BACKGROUND" value="050509"/>
             </value>
         </option>
         <option name="TS.MODULE_KEYWORD">
@@ -1224,14 +1211,12 @@
         <option name="XML_PROLOGUE">
             <value>
                 <option name="FOREGROUND" value="d4d4d4"/>
-                <option name="BACKGROUND" value="050509"/>
                 <option name="EFFECT_TYPE" value="5"/>
             </value>
         </option>
         <option name="XML_TAG">
             <value>
                 <option name="FOREGROUND" value="d4d4d4"/>
-                <option name="BACKGROUND" value="050509"/>
                 <option name="EFFECT_TYPE" value="5"/>
             </value>
         </option>

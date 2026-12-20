@@ -3,7 +3,7 @@
   "author": "Evr Olzhobai",
   "dark": true,
   "parentTheme": "Islands Dark",
-  "editorScheme": "/theme/cyberpunk/vscode_cyberpunk.xml",
+  "editorScheme": "VSCode Cyberpunk",
   "colors": {
     "background": "#151027",
     "editorBackground": "#0C0A1B",

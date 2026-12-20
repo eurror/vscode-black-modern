@@ -3,7 +3,7 @@
   "author": "Evr Olzhobai",
   "dark": true,
   "parentTheme": "Islands Dark",
-  "editorScheme": "/theme/christmas/vscode_christmas.xml",
+  "editorScheme": "VSCode Christmas",
   "colors": {
     "background": "#15251C",
     "editorBackground": "#0D1711",
