@@ -1,19 +1,23 @@
-package io.github.eurror.vscodeblackmodern.effects;
+package io.github.eurror.vscodeblackmodern.settings;
 
+import com.intellij.DynamicBundle;
 import com.intellij.openapi.options.Configurable;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.util.ui.FormBuilder;
 import com.intellij.util.ui.UIUtil;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
-import javax.swing.JComboBox;
 import javax.swing.SpinnerNumberModel;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 
-final class EffectsConfigurable implements Configurable {
+public final class EffectsConfigurable implements Configurable {
+  private static final DynamicBundle BUNDLE =
+      new DynamicBundle(EffectsConfigurable.class, "messages.EffectsBundle");
+
   private JBCheckBox glowEnabled;
   private JSpinner glowRadius;
   private JSpinner glowOpacity;
@@ -26,7 +30,7 @@ final class EffectsConfigurable implements Configurable {
 
   @Override
   public @Nls String getDisplayName() {
-    return "VSCode Editor Effects";
+    return BUNDLE.getMessage("settings.effects.display.name");
   }
 
   @Override
@@ -64,7 +68,7 @@ final class EffectsConfigurable implements Configurable {
                 new JBLabel(
                     "Christmas Night uses token-specific preset stops and fixed RGBA glow colors. "
                         + "Rainy Noir uses fixed semantic gradients, selective glow, and diagnostic-only error effects. "
-                                + "Neon Overdrive uses full cyberpunk semantic gradients and fixed RGBA glow. "
+                        + "Neon Overdrive uses full cyberpunk semantic gradients and fixed RGBA glow. "
                         + "The Islands theme API only supports solid UI accents; Garland is preview-only.",
                     UIUtil.ComponentStyle.SMALL,
                     UIUtil.FontColor.BRIGHTER))

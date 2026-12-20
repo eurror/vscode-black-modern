@@ -2,10 +2,12 @@ package io.github.eurror.vscodeblackmodern.effects;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.eurror.vscodeblackmodern.settings.EffectsConfigurable;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.ResourceBundle;
 import java.util.Set;
 import javax.xml.parsers.DocumentBuilderFactory;
 import junit.framework.TestCase;
@@ -13,6 +15,91 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 public class ThemeResourcesTest extends TestCase {
+  private static String optionValue(Element root, String optionName, String childName) {
+    NodeList options = root.getElementsByTagName("option");
+    for (int i = 0; i < options.getLength(); i++) {
+      Element option = (Element) options.item(i);
+      if (!optionName.equals(option.getAttribute("name"))) continue;
+      NodeList children = option.getElementsByTagName("option");
+      for (int j = 0; j < children.getLength(); j++) {
+        Element child = (Element) children.item(j);
+        if (childName.equals(child.getAttribute("name"))) return child.getAttribute("value");
+      }
+    }
+    return "";
+  }
+
+  private static String colorValue(Element root, String optionName) {
+    NodeList options = root.getElementsByTagName("colors");
+    if (options.getLength() == 0) return "";
+    NodeList colors = ((Element) options.item(0)).getElementsByTagName("option");
+    for (int i = 0; i < colors.getLength(); i++) {
+      Element option = (Element) colors.item(i);
+      if (optionName.equals(option.getAttribute("name"))) return option.getAttribute("value");
+    }
+    return "";
+  }
+
+  private static String baseAttributes(Element root, String optionName) {
+    NodeList options = root.getElementsByTagName("option");
+    for (int i = 0; i < options.getLength(); i++) {
+      Element option = (Element) options.item(i);
+      if (optionName.equals(option.getAttribute("name")))
+        return option.getAttribute("baseAttributes");
+    }
+    return "";
+  }
+
+  private static boolean hasChild(Element root, String optionName, String childName) {
+    NodeList options = root.getElementsByTagName("option");
+    for (int i = 0; i < options.getLength(); i++) {
+      Element option = (Element) options.item(i);
+      if (!optionName.equals(option.getAttribute("name"))) continue;
+      NodeList children = option.getElementsByTagName("option");
+      for (int j = 0; j < children.getLength(); j++) {
+        if (childName.equals(((Element) children.item(j)).getAttribute("name"))) return true;
+      }
+    }
+    return false;
+  }
+
+  private static void assertContrast(String foreground, String background, double minimum) {
+    assertTrue(
+        foreground + " contrast",
+        contrast(Integer.parseInt(foreground, 16), Integer.parseInt(background, 16)) >= minimum);
+  }
+
+  private static double contrast(int foreground, int background) {
+    double light = luminance(foreground);
+    double dark = luminance(background);
+    return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05);
+  }
+
+  private static double luminance(int rgb) {
+    double red = linear((rgb >> 16) & 255);
+    double green = linear((rgb >> 8) & 255);
+    double blue = linear(rgb & 255);
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  }
+
+  private static double linear(int channel) {
+    double value = channel / 255.0;
+    return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+  }
+
+  public void testEffectsConfigurableDisplayNameUsesResourceBundle() throws Exception {
+    Element plugin =
+        DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(getClass().getResourceAsStream("/META-INF/plugin.xml"))
+            .getDocumentElement();
+    Element configurable = (Element) plugin.getElementsByTagName("applicationConfigurable").item(0);
+    ResourceBundle bundle = ResourceBundle.getBundle(configurable.getAttribute("bundle"));
+    String displayName = bundle.getString(configurable.getAttribute("key"));
+    assertEquals("VSCode Editor Effects", displayName);
+    assertEquals(displayName, new EffectsConfigurable().getDisplayName());
+  }
+
   public void testRainyNoirUiAndSyntaxPaletteMatchTheSpecification() throws Exception {
     String plugin = resource("/META-INF/plugin.xml");
     assertTrue(plugin.contains("<bundledColorScheme id=\"Rainy Noir\""));
@@ -188,78 +275,6 @@ public class ThemeResourcesTest extends TestCase {
     }
   }
 
-  private static String optionValue(Element root, String optionName, String childName) {
-    NodeList options = root.getElementsByTagName("option");
-    for (int i = 0; i < options.getLength(); i++) {
-      Element option = (Element) options.item(i);
-      if (!optionName.equals(option.getAttribute("name"))) continue;
-      NodeList children = option.getElementsByTagName("option");
-      for (int j = 0; j < children.getLength(); j++) {
-        Element child = (Element) children.item(j);
-        if (childName.equals(child.getAttribute("name"))) return child.getAttribute("value");
-      }
-    }
-    return "";
-  }
-
-  private static String colorValue(Element root, String optionName) {
-    NodeList options = root.getElementsByTagName("colors");
-    if (options.getLength() == 0) return "";
-    NodeList colors = ((Element) options.item(0)).getElementsByTagName("option");
-    for (int i = 0; i < colors.getLength(); i++) {
-      Element option = (Element) colors.item(i);
-      if (optionName.equals(option.getAttribute("name"))) return option.getAttribute("value");
-    }
-    return "";
-  }
-
-  private static String baseAttributes(Element root, String optionName) {
-    NodeList options = root.getElementsByTagName("option");
-    for (int i = 0; i < options.getLength(); i++) {
-      Element option = (Element) options.item(i);
-      if (optionName.equals(option.getAttribute("name")))
-        return option.getAttribute("baseAttributes");
-    }
-    return "";
-  }
-
-  private static boolean hasChild(Element root, String optionName, String childName) {
-    NodeList options = root.getElementsByTagName("option");
-    for (int i = 0; i < options.getLength(); i++) {
-      Element option = (Element) options.item(i);
-      if (!optionName.equals(option.getAttribute("name"))) continue;
-      NodeList children = option.getElementsByTagName("option");
-      for (int j = 0; j < children.getLength(); j++) {
-        if (childName.equals(((Element) children.item(j)).getAttribute("name"))) return true;
-      }
-    }
-    return false;
-  }
-
-  private static void assertContrast(String foreground, String background, double minimum) {
-    assertTrue(
-        foreground + " contrast",
-        contrast(Integer.parseInt(foreground, 16), Integer.parseInt(background, 16)) >= minimum);
-  }
-
-  private static double contrast(int foreground, int background) {
-    double light = luminance(foreground);
-    double dark = luminance(background);
-    return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05);
-  }
-
-  private static double luminance(int rgb) {
-    double red = linear((rgb >> 16) & 255);
-    double green = linear((rgb >> 8) & 255);
-    double blue = linear(rgb & 255);
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  }
-
-  private static double linear(int channel) {
-    double value = channel / 255.0;
-    return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
-  }
-
   public void testEditorBackgroundAndSyntaxAttributes() throws Exception {
     Set<String> syntaxAttributes =
         Set.of(
@@ -278,8 +293,7 @@ public class ThemeResourcesTest extends TestCase {
             "TS.FROM_KEYWORD",
             "XML_PROLOGUE",
             "XML_TAG");
-    for (String theme :
-        List.of("black", "christmas_night", "rainy_noir", "neon_overdrive")) {
+    for (String theme : List.of("black", "christmas_night", "rainy_noir", "neon_overdrive")) {
       String directory =
           theme.equals("christmas_night")
               ? "christmas"

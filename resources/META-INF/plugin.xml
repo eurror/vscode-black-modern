@@ -6,10 +6,14 @@
   <vendor url="https://github.com/eurror">Evr Olzhobai</vendor>
 
   <description>
-    VSCode Dark Modern Islands themes with black, Christmas Night, Rainy Noir, and Neon Overdrive palettes. Neon Overdrive combines a purple-black cyberpunk UI, full semantic token gradients, selective neon glow, and diagnostic warning/error styling. Licensed under the BSD 2-Clause License.
+    VSCode Dark Modern Islands themes with black, Christmas Night, Rainy Noir, and Neon Overdrive palettes. Neon
+    Overdrive combines a purple-black cyberpunk UI, full semantic token gradients, selective neon glow, and diagnostic
+    warning/error styling. Licensed under the BSD 2-Clause License.
   </description>
 
-  <change-notes>Added Neon Overdrive, with the specified cyberpunk UI palette, semantic gradients, and selective RGBA glow effects.</change-notes>
+  <change-notes>Added Neon Overdrive, with the specified cyberpunk UI palette, semantic gradients, and selective RGBA
+    glow effects.
+  </change-notes>
 
   <depends>com.intellij.modules.platform</depends>
 
@@ -37,15 +41,16 @@
     <applicationConfigurable
         parentId="appearance"
         id="io.github.eurror.vscodeblackmodern.effects"
-        instance="io.github.eurror.vscodeblackmodern.effects.EffectsConfigurable"
-        displayName="VSCode Editor Effects"/>
-    <editorFactoryListener implementation="io.github.eurror.vscodeblackmodern.effects.EditorEffectsListener"/>
+        instance="io.github.eurror.vscodeblackmodern.settings.EffectsConfigurable"
+        bundle="messages.EffectsBundle"
+        key="settings.effects.display.name"/>
+    <editorFactoryListener implementation="io.github.eurror.vscodeblackmodern.integration.EditorEffectsListener"/>
 
   </extensions>
 
   <applicationListeners>
     <listener
-        class="io.github.eurror.vscodeblackmodern.effects.EffectsPluginListener"
+        class="io.github.eurror.vscodeblackmodern.integration.EffectsPluginListener"
         topic="com.intellij.ide.plugins.DynamicPluginListener"/>
   </applicationListeners>
 </idea-plugin>

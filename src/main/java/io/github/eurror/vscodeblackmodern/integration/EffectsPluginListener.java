@@ -1,7 +1,8 @@
-package io.github.eurror.vscodeblackmodern.effects;
+package io.github.eurror.vscodeblackmodern.integration;
 
 import com.intellij.ide.plugins.DynamicPluginListener;
 import com.intellij.ide.plugins.IdeaPluginDescriptor;
+import io.github.eurror.vscodeblackmodern.effects.EditorEffectsService;
 import org.jetbrains.annotations.NotNull;
 
 final class EffectsPluginListener implements DynamicPluginListener {

@@ -58,29 +58,19 @@ public class RainyDiagnosticRangesTest extends BasePlatformTestCase {
             .createUnconditionally());
     RangeHighlighter ordinaryRed = highlighter(0, 3);
     ordinaryRed.setErrorStripeMarkColor(Color.RED);
+    highlighterWithSeverity(0, 3, new HighlightSeverity("CUSTOM", 100));
 
     List<TextRange> ranges = RainyDiagnosticRanges.errors(editor, 2, 7);
     assertEquals(List.of(new TextRange(4, 7)), ranges);
     assertEquals(List.of(new TextRange(4, 11)), RainyDiagnosticRanges.errors(editor, 0, 12));
     assertEquals(List.of(new TextRange(10, 12)), RainyDiagnosticRanges.warnings(editor, 8, 12));
     assertEquals(List.of(new TextRange(10, 17)), RainyDiagnosticRanges.warnings(editor, 8, 17));
-    assertTrue(RainyDiagnosticRanges.isError(error));
     assertTrue(RainyDiagnosticRanges.hasSemanticInfo(error));
-    assertFalse(RainyDiagnosticRanges.isError(warning));
-    assertTrue(RainyDiagnosticRanges.isWarning(warning));
-    assertTrue(RainyDiagnosticRanges.isWarning(weakWarning));
     assertTrue(RainyDiagnosticRanges.hasSemanticInfo(warning));
-    assertFalse(RainyDiagnosticRanges.isError(ordinaryRed));
-    assertFalse(RainyDiagnosticRanges.isWarning(ordinaryRed));
     assertFalse(RainyDiagnosticRanges.hasSemanticInfo(ordinaryRed));
-    assertFalse(
-        RainyDiagnosticRanges.isError(
-            highlighterWithSeverity(0, 3, new HighlightSeverity("CUSTOM", 100))));
   }
 
   public void testMissingSemanticInfoAndNullHighlightersAreNotErrors() {
-    assertFalse(RainyDiagnosticRanges.isError(null));
-    assertFalse(RainyDiagnosticRanges.isWarning(null));
     assertFalse(RainyDiagnosticRanges.hasSemanticInfo(null));
     assertEquals(List.of(), RainyDiagnosticRanges.errors(editor, 0, 17));
     assertEquals(List.of(), RainyDiagnosticRanges.warnings(editor, 0, 17));

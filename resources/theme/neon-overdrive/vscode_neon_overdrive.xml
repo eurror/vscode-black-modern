@@ -1,179 +1,191 @@
 <scheme name="Neon Overdrive" version="142" parent_scheme="Darcula">
-    <colors>
-        <option name="CARET_COLOR" value="ff2e97"/>
-        <option name="CARET_ROW_COLOR" value="15112a"/>
-        <option name="CONSOLE_BACKGROUND_KEY" value="0d0b1a"/>
-        <option name="GUTTER_BACKGROUND" value="090714"/>
-        <option name="INDENT_GUIDE" value="1e1836"/>
-        <option name="LINE_NUMBERS_COLOR" value="4b4470"/>
-        <option name="RIGHT_MARGIN_COLOR" value="1e1836"/>
-        <option name="SELECTION_BACKGROUND" value="2a1f4d"/>
-        <option name="VISUAL_INDENT_GUIDE" value="1e1836"/>
-    </colors>
-    <attributes>
-        <option name="TEXT">
-            <value>
-                <option name="FOREGROUND" value="e4e1f5"/>
-                <option name="BACKGROUND" value="0d0b1a"/>
-            </value>
-        </option>
-        <option name="DEFAULT_KEYWORD">
-            <value>
-                <option name="FOREGROUND" value="ff2e97"/>
-                <option name="FONT_TYPE" value="1"/>
-            </value>
-        </option>
-        <option name="DEFAULT_SECONDARY_KEYWORD_WITH_BG" baseAttributes="DEFAULT_KEYWORD"/>
-        <option name="DART_SECONDARY_KEYWORD_WITH_BG" baseAttributes="DEFAULT_KEYWORD"/>
-        <option name="DEFAULT_CONSTANT">
-            <value>
-                <option name="FOREGROUND" value="39ff88"/>
-                <option name="FONT_TYPE" value="1"/>
-            </value>
-        </option>
-        <option name="DEFAULT_ENUM_CONSTANT" baseAttributes="DEFAULT_CONSTANT"/>
-        <option name="DEFAULT_FUNCTION_CALL">
-            <value><option name="FOREGROUND" value="00e5ff"/></value>
-        </option>
-        <option name="DEFAULT_FUNCTION_DECLARATION" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="DEFAULT_INSTANCE_METHOD" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="DEFAULT_STATIC_METHOD" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="DEFAULT_STRING">
-            <value><option name="FOREGROUND" value="fcee0a"/></value>
-        </option>
-        <option name="DEFAULT_CLASS_NAME">
-            <value><option name="FOREGROUND" value="c77dff"/></value>
-        </option>
-        <option name="DEFAULT_CLASS_REFERENCE" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="DEFAULT_INTERFACE_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="DEFAULT_NUMBER">
-            <value><option name="FOREGROUND" value="ff7b54"/></value>
-        </option>
-        <option name="DEFAULT_PARAMETER">
-            <value>
-                <option name="FOREGROUND" value="ff9ec7"/>
-                <option name="FONT_TYPE" value="2"/>
-            </value>
-        </option>
-        <option name="DEFAULT_METADATA">
-            <value>
-                <option name="FOREGROUND" value="8c7bff"/>
-                <option name="FONT_TYPE" value="2"/>
-            </value>
-        </option>
-        <option name="ANNOTATION_ATTRIBUTE_NAME_ATTRIBUTES" baseAttributes="DEFAULT_METADATA"/>
-        <option name="ANNOTATION_NAME_ATTRIBUTES" baseAttributes="DEFAULT_METADATA"/>
-        <option name="DEFAULT_LINE_COMMENT">
-            <value>
-                <option name="FOREGROUND" value="6c6590"/>
-                <option name="FONT_TYPE" value="2"/>
-            </value>
-        </option>
-        <option name="DEFAULT_BLOCK_COMMENT" baseAttributes="DEFAULT_LINE_COMMENT"/>
-        <option name="DEFAULT_DOC_COMMENT" baseAttributes="DEFAULT_LINE_COMMENT"/>
-        <option name="WARNING_ATTRIBUTES">
-            <value>
-                <option name="EFFECT_COLOR" value="ffb000"/>
-                <option name="ERROR_STRIPE_COLOR" value="ffb000"/>
-                <option name="EFFECT_TYPE" value="2"/>
-            </value>
-        </option>
-        <option name="ERRORS_ATTRIBUTES">
-            <value>
-                <option name="EFFECT_COLOR" value="ff3b3b"/>
-                <option name="ERROR_STRIPE_COLOR" value="ff3b3b"/>
-                <option name="EFFECT_TYPE" value="2"/>
-            </value>
-        </option>
-        <option name="BAD_CHARACTER">
-            <value>
-                <option name="EFFECT_COLOR" value="ff3b3b"/>
-                <option name="EFFECT_TYPE" value="2"/>
-            </value>
-        </option>
+  <colors>
+    <option name="CARET_COLOR" value="ff2e97"/>
+    <option name="CARET_ROW_COLOR" value="15112a"/>
+    <option name="CONSOLE_BACKGROUND_KEY" value="0d0b1a"/>
+    <option name="GUTTER_BACKGROUND" value="090714"/>
+    <option name="INDENT_GUIDE" value="1e1836"/>
+    <option name="LINE_NUMBERS_COLOR" value="4b4470"/>
+    <option name="RIGHT_MARGIN_COLOR" value="1e1836"/>
+    <option name="SELECTION_BACKGROUND" value="2a1f4d"/>
+    <option name="VISUAL_INDENT_GUIDE" value="1e1836"/>
+  </colors>
+  <attributes>
+    <option name="TEXT">
+      <value>
+        <option name="FOREGROUND" value="e4e1f5"/>
+        <option name="BACKGROUND" value="0d0b1a"/>
+      </value>
+    </option>
+    <option name="DEFAULT_KEYWORD">
+      <value>
+        <option name="FOREGROUND" value="ff2e97"/>
+        <option name="FONT_TYPE" value="1"/>
+      </value>
+    </option>
+    <option name="DEFAULT_SECONDARY_KEYWORD_WITH_BG" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="DART_SECONDARY_KEYWORD_WITH_BG" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="DEFAULT_CONSTANT">
+      <value>
+        <option name="FOREGROUND" value="39ff88"/>
+        <option name="FONT_TYPE" value="1"/>
+      </value>
+    </option>
+    <option name="DEFAULT_ENUM_CONSTANT" baseAttributes="DEFAULT_CONSTANT"/>
+    <option name="DEFAULT_FUNCTION_CALL">
+      <value>
+        <option name="FOREGROUND" value="00e5ff"/>
+      </value>
+    </option>
+    <option name="DEFAULT_FUNCTION_DECLARATION" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="DEFAULT_INSTANCE_METHOD" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="DEFAULT_STATIC_METHOD" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="DEFAULT_STRING">
+      <value>
+        <option name="FOREGROUND" value="fcee0a"/>
+      </value>
+    </option>
+    <option name="DEFAULT_CLASS_NAME">
+      <value>
+        <option name="FOREGROUND" value="c77dff"/>
+      </value>
+    </option>
+    <option name="DEFAULT_CLASS_REFERENCE" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="DEFAULT_INTERFACE_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="DEFAULT_NUMBER">
+      <value>
+        <option name="FOREGROUND" value="ff7b54"/>
+      </value>
+    </option>
+    <option name="DEFAULT_PARAMETER">
+      <value>
+        <option name="FOREGROUND" value="ff9ec7"/>
+        <option name="FONT_TYPE" value="2"/>
+      </value>
+    </option>
+    <option name="DEFAULT_METADATA">
+      <value>
+        <option name="FOREGROUND" value="8c7bff"/>
+        <option name="FONT_TYPE" value="2"/>
+      </value>
+    </option>
+    <option name="ANNOTATION_ATTRIBUTE_NAME_ATTRIBUTES" baseAttributes="DEFAULT_METADATA"/>
+    <option name="ANNOTATION_NAME_ATTRIBUTES" baseAttributes="DEFAULT_METADATA"/>
+    <option name="DEFAULT_LINE_COMMENT">
+      <value>
+        <option name="FOREGROUND" value="6c6590"/>
+        <option name="FONT_TYPE" value="2"/>
+      </value>
+    </option>
+    <option name="DEFAULT_BLOCK_COMMENT" baseAttributes="DEFAULT_LINE_COMMENT"/>
+    <option name="DEFAULT_DOC_COMMENT" baseAttributes="DEFAULT_LINE_COMMENT"/>
+    <option name="WARNING_ATTRIBUTES">
+      <value>
+        <option name="EFFECT_COLOR" value="ffb000"/>
+        <option name="ERROR_STRIPE_COLOR" value="ffb000"/>
+        <option name="EFFECT_TYPE" value="2"/>
+      </value>
+    </option>
+    <option name="ERRORS_ATTRIBUTES">
+      <value>
+        <option name="EFFECT_COLOR" value="ff3b3b"/>
+        <option name="ERROR_STRIPE_COLOR" value="ff3b3b"/>
+        <option name="EFFECT_TYPE" value="2"/>
+      </value>
+    </option>
+    <option name="BAD_CHARACTER">
+      <value>
+        <option name="EFFECT_COLOR" value="ff3b3b"/>
+        <option name="EFFECT_TYPE" value="2"/>
+      </value>
+    </option>
 
-        <option name="JAVA_KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
-        <option name="JAVA_STRING" baseAttributes="DEFAULT_STRING"/>
-        <option name="JAVA_NUMBER" baseAttributes="DEFAULT_NUMBER"/>
-        <option name="JAVA_CLASS_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="JAVA_PARAMETER" baseAttributes="DEFAULT_PARAMETER"/>
-        <option name="JAVA_ENUM_CONSTANT" baseAttributes="DEFAULT_CONSTANT"/>
-        <option name="JAVA_ANNOTATION_NAME" baseAttributes="DEFAULT_METADATA"/>
-        <option name="KOTLIN_KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
-        <option name="KOTLIN_STRING" baseAttributes="DEFAULT_STRING"/>
-        <option name="KOTLIN_NUMBER" baseAttributes="DEFAULT_NUMBER"/>
-        <option name="KOTLIN_CLASS" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="KOTLIN_PARAMETER" baseAttributes="DEFAULT_PARAMETER"/>
-        <option name="KOTLIN_ENUM" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="KOTLIN_ENUM_ENTRY" baseAttributes="DEFAULT_CONSTANT"/>
-        <option name="KOTLIN_CONSTRUCTOR" baseAttributes="DEFAULT_FUNCTION_DECLARATION"/>
-        <option name="KOTLIN_DYNAMIC_FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="KOTLIN_PACKAGE_FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="KOTLIN_OBJECT" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="KOTLIN_ANNOTATION_ATTRIBUTE_NAME_ATTRIBUTES" baseAttributes="DEFAULT_METADATA"/>
+    <option name="JAVA_KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="JAVA_STRING" baseAttributes="DEFAULT_STRING"/>
+    <option name="JAVA_NUMBER" baseAttributes="DEFAULT_NUMBER"/>
+    <option name="JAVA_CLASS_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="JAVA_PARAMETER" baseAttributes="DEFAULT_PARAMETER"/>
+    <option name="JAVA_ENUM_CONSTANT" baseAttributes="DEFAULT_CONSTANT"/>
+    <option name="JAVA_ANNOTATION_NAME" baseAttributes="DEFAULT_METADATA"/>
+    <option name="KOTLIN_KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="KOTLIN_STRING" baseAttributes="DEFAULT_STRING"/>
+    <option name="KOTLIN_NUMBER" baseAttributes="DEFAULT_NUMBER"/>
+    <option name="KOTLIN_CLASS" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="KOTLIN_PARAMETER" baseAttributes="DEFAULT_PARAMETER"/>
+    <option name="KOTLIN_ENUM" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="KOTLIN_ENUM_ENTRY" baseAttributes="DEFAULT_CONSTANT"/>
+    <option name="KOTLIN_CONSTRUCTOR" baseAttributes="DEFAULT_FUNCTION_DECLARATION"/>
+    <option name="KOTLIN_DYNAMIC_FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="KOTLIN_PACKAGE_FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="KOTLIN_OBJECT" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="KOTLIN_ANNOTATION_ATTRIBUTE_NAME_ATTRIBUTES" baseAttributes="DEFAULT_METADATA"/>
 
-        <option name="PY.KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
-        <option name="PY.STRING" baseAttributes="DEFAULT_STRING"/>
-        <option name="PY.NUMBER" baseAttributes="DEFAULT_NUMBER"/>
-        <option name="PY.FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="PY.CLASS_REFERENCE" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="PY.Jupyter.CLASS_REFERENCE" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="PY.Jupyter.FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="PY.IMPORTS" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="PY.Jupyter.IMPORTS" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="PY.PARAMETER" baseAttributes="DEFAULT_PARAMETER"/>
-        <option name="PY.DECORATOR" baseAttributes="DEFAULT_METADATA"/>
-        <option name="PY.LINE_COMMENT" baseAttributes="DEFAULT_LINE_COMMENT"/>
-        <option name="PY.DOC_COMMENT" baseAttributes="DEFAULT_LINE_COMMENT"/>
-        <option name="PY.BUILTIN_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="PY.PREDEFINED_DEFINITION" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="PY.PREDEFINED_USAGE" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="PY.SECONDARY_KEYWORD_WITH_BG" baseAttributes="DEFAULT_KEYWORD"/>
-        <option name="PY.Jupyter.SECONDARY_KEYWORD_WITH_BG" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="PY.KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="PY.STRING" baseAttributes="DEFAULT_STRING"/>
+    <option name="PY.NUMBER" baseAttributes="DEFAULT_NUMBER"/>
+    <option name="PY.FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="PY.CLASS_REFERENCE" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="PY.Jupyter.CLASS_REFERENCE" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="PY.Jupyter.FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="PY.IMPORTS" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="PY.Jupyter.IMPORTS" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="PY.PARAMETER" baseAttributes="DEFAULT_PARAMETER"/>
+    <option name="PY.DECORATOR" baseAttributes="DEFAULT_METADATA"/>
+    <option name="PY.LINE_COMMENT" baseAttributes="DEFAULT_LINE_COMMENT"/>
+    <option name="PY.DOC_COMMENT" baseAttributes="DEFAULT_LINE_COMMENT"/>
+    <option name="PY.BUILTIN_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="PY.PREDEFINED_DEFINITION" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="PY.PREDEFINED_USAGE" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="PY.SECONDARY_KEYWORD_WITH_BG" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="PY.Jupyter.SECONDARY_KEYWORD_WITH_BG" baseAttributes="DEFAULT_KEYWORD"/>
 
-        <option name="JS.KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
-        <option name="JS.FROM_KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
-        <option name="JS.STRING" baseAttributes="DEFAULT_STRING"/>
-        <option name="JS.NUMBER" baseAttributes="DEFAULT_NUMBER"/>
-        <option name="JS.FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="JS.CLASS_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="JS.PARAMETER" baseAttributes="DEFAULT_PARAMETER"/>
-        <option name="JS.DECORATOR" baseAttributes="DEFAULT_METADATA"/>
-        <option name="JS.CLASS" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="TS.KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
-        <option name="TS.FROM_KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
-        <option name="TS.STRING" baseAttributes="DEFAULT_STRING"/>
-        <option name="TS.NUMBER" baseAttributes="DEFAULT_NUMBER"/>
-        <option name="TS.FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="TS.CLASS_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="TS.PARAMETER" baseAttributes="DEFAULT_PARAMETER"/>
-        <option name="TS.DECORATOR" baseAttributes="DEFAULT_METADATA"/>
-        <option name="TS.ENUM_MEMBER" baseAttributes="DEFAULT_CONSTANT"/>
-        <option name="TS.PRIMITIVE.TYPES" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="ReSharper.ASP_NET_RAZOR_CODE_BLOCK">
-            <value><option name="EFFECT_TYPE" value="5"/></value>
-        </option>
+    <option name="JS.KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="JS.FROM_KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="JS.STRING" baseAttributes="DEFAULT_STRING"/>
+    <option name="JS.NUMBER" baseAttributes="DEFAULT_NUMBER"/>
+    <option name="JS.FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="JS.CLASS_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="JS.PARAMETER" baseAttributes="DEFAULT_PARAMETER"/>
+    <option name="JS.DECORATOR" baseAttributes="DEFAULT_METADATA"/>
+    <option name="JS.CLASS" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="TS.KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="TS.FROM_KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="TS.STRING" baseAttributes="DEFAULT_STRING"/>
+    <option name="TS.NUMBER" baseAttributes="DEFAULT_NUMBER"/>
+    <option name="TS.FUNCTION_CALL" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="TS.CLASS_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="TS.PARAMETER" baseAttributes="DEFAULT_PARAMETER"/>
+    <option name="TS.DECORATOR" baseAttributes="DEFAULT_METADATA"/>
+    <option name="TS.ENUM_MEMBER" baseAttributes="DEFAULT_CONSTANT"/>
+    <option name="TS.PRIMITIVE.TYPES" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="ReSharper.ASP_NET_RAZOR_CODE_BLOCK">
+      <value>
+        <option name="EFFECT_TYPE" value="5"/>
+      </value>
+    </option>
 
-        <option name="XML_PROLOGUE" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="XML_TAG" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="XML_TAG_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="XML_ATTRIBUTE_NAME" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="XML_ATTRIBUTE_VALUE" baseAttributes="DEFAULT_STRING"/>
-        <option name="HTML_TAG" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="HTML_TAG_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="HTML_ATTRIBUTE_NAME" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="HTML_ATTRIBUTE_VALUE" baseAttributes="DEFAULT_STRING"/>
-        <option name="JSON_PROPERTY_KEY" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="JSON_STRING" baseAttributes="DEFAULT_STRING"/>
-        <option name="JSON_NUMBER" baseAttributes="DEFAULT_NUMBER"/>
-        <option name="JSON_KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
-        <option name="MARKDOWN_TEXT">
-            <value><option name="FOREGROUND" value="e4e1f5"/></value>
-        </option>
-        <option name="MARKDOWN_HEADER_LEVEL_1" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="MARKDOWN_HEADER_LEVEL_2" baseAttributes="DEFAULT_FUNCTION_CALL"/>
-        <option name="MARKDOWN_LINK_TEXT" baseAttributes="DEFAULT_CLASS_NAME"/>
-        <option name="MARKDOWN_CODE_SPAN" baseAttributes="DEFAULT_STRING"/>
-        <option name="MARKDOWN_CODE_BLOCK" baseAttributes="DEFAULT_STRING"/>
-    </attributes>
+    <option name="XML_PROLOGUE" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="XML_TAG" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="XML_TAG_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="XML_ATTRIBUTE_NAME" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="XML_ATTRIBUTE_VALUE" baseAttributes="DEFAULT_STRING"/>
+    <option name="HTML_TAG" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="HTML_TAG_NAME" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="HTML_ATTRIBUTE_NAME" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="HTML_ATTRIBUTE_VALUE" baseAttributes="DEFAULT_STRING"/>
+    <option name="JSON_PROPERTY_KEY" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="JSON_STRING" baseAttributes="DEFAULT_STRING"/>
+    <option name="JSON_NUMBER" baseAttributes="DEFAULT_NUMBER"/>
+    <option name="JSON_KEYWORD" baseAttributes="DEFAULT_KEYWORD"/>
+    <option name="MARKDOWN_TEXT">
+      <value>
+        <option name="FOREGROUND" value="e4e1f5"/>
+      </value>
+    </option>
+    <option name="MARKDOWN_HEADER_LEVEL_1" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="MARKDOWN_HEADER_LEVEL_2" baseAttributes="DEFAULT_FUNCTION_CALL"/>
+    <option name="MARKDOWN_LINK_TEXT" baseAttributes="DEFAULT_CLASS_NAME"/>
+    <option name="MARKDOWN_CODE_SPAN" baseAttributes="DEFAULT_STRING"/>
+    <option name="MARKDOWN_CODE_BLOCK" baseAttributes="DEFAULT_STRING"/>
+  </attributes>
 </scheme>

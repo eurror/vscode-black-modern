@@ -4,7 +4,6 @@ import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.ex.MarkupModelEx;
-import com.intellij.openapi.editor.ex.RangeHighlighterEx;
 import com.intellij.openapi.editor.impl.DocumentMarkupModel;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
 import com.intellij.openapi.util.TextRange;
@@ -18,20 +17,6 @@ import java.util.function.Predicate;
  */
 final class RainyDiagnosticRanges {
   private RainyDiagnosticRanges() {}
-
-  static boolean isError(RangeHighlighter highlighter) {
-    return matchingInfo(highlighter, info -> HighlightSeverity.ERROR.equals(info.getSeverity()))
-        != null;
-  }
-
-  static boolean isWarning(RangeHighlighter highlighter) {
-    return matchingInfo(
-            highlighter,
-            info ->
-                HighlightSeverity.WARNING.equals(info.getSeverity())
-                    || HighlightSeverity.WEAK_WARNING.equals(info.getSeverity()))
-        != null;
-  }
 
   static boolean hasSemanticInfo(RangeHighlighter highlighter) {
     return highlighter != null && HighlightInfo.fromRangeHighlighter(highlighter) != null;

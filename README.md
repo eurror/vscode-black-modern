@@ -20,6 +20,12 @@ The theme provider is registered as **Neon Overdrive** in the IDE Appearance the
 
 Christmas Night retains its token-specific preset gradients and glow. Effects remain opt-in for other editor color schemes through the existing “apply to every scheme” setting.
 
+## Source structure
+
+The `effects` package manages editor rendering and diagnostics; `effects.palette` contains the Rainy Noir and Neon Overdrive palettes. `settings` owns persistent settings and their UI, while `integration` connects the editor lifecycle to the plugin.
+
+The build uses Lombok annotation processing; import the Gradle project in IntelliJ IDEA to configure it.
+
 ## Screenshot
 
 No screenshot is included in this repository. The available desktop capture path could not retrieve a screen image, so no genuine Rainy Noir IDE capture was available for this change. Only an actual IDE capture should be added here; generated or illustrative mockups are not screenshots of the running theme.

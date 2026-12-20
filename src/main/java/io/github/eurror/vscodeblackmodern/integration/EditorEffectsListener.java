@@ -1,7 +1,8 @@
-package io.github.eurror.vscodeblackmodern.effects;
+package io.github.eurror.vscodeblackmodern.integration;
 
 import com.intellij.openapi.editor.event.EditorFactoryEvent;
 import com.intellij.openapi.editor.event.EditorFactoryListener;
+import io.github.eurror.vscodeblackmodern.effects.EditorEffectsService;
 import org.jetbrains.annotations.NotNull;
 
 final class EditorEffectsListener implements EditorFactoryListener {

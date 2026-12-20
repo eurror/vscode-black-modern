@@ -15,6 +15,7 @@ import com.intellij.openapi.editor.markup.HighlighterLayer;
 import com.intellij.openapi.editor.markup.HighlighterTargetArea;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
 import com.intellij.openapi.editor.markup.TextAttributes;
+import io.github.eurror.vscodeblackmodern.settings.EffectsSettings;
 import java.awt.Rectangle;
 import javax.swing.JComponent;
 import org.jetbrains.annotations.NotNull;
@@ -74,6 +75,25 @@ final class EditorEffects implements Disposable {
     documentMarkup.addMarkupModelListener(this, markupListener);
   }
 
+  private static boolean coversDocument(RangeHighlighter highlighter, int length) {
+    return highlighter.isValid()
+        && highlighter.getStartOffset() == 0
+        && highlighter.getEndOffset() == length;
+  }
+
+  private static int lineStart(Document document, int offset) {
+    return document.getLineStartOffset(document.getLineNumber(offset));
+  }
+
+  static int glowInvalidationPadding(boolean rainyNoir, int configuredRadius) {
+    int radius = rainyNoir ? EffectsSettings.MAX_RADIUS : configuredRadius;
+    return GlowAtlas.padding(radius);
+  }
+
+  private static int lineEnd(Document document, int offset) {
+    return document.getLineEndOffset(document.getLineNumber(offset));
+  }
+
   @Override
   public void dispose() {
     removeHighlighters();
@@ -115,12 +135,6 @@ final class EditorEffects implements Disposable {
       return;
     removeHighlighters();
     installHighlighters();
-  }
-
-  private static boolean coversDocument(RangeHighlighter highlighter, int length) {
-    return highlighter.isValid()
-        && highlighter.getStartOffset() == 0
-        && highlighter.getEndOffset() == length;
   }
 
   private void repaintIfRecolors(RangeHighlighterEx highlighter) {
@@ -171,18 +185,5 @@ final class EditorEffects implements Disposable {
         new Rectangle(0, top - padding, component.getWidth(), bottom - top + 2 * padding)
             .intersection(editor.getScrollingModel().getVisibleArea());
     if (!dirty.isEmpty()) component.repaint(dirty);
-  }
-
-  private static int lineStart(Document document, int offset) {
-    return document.getLineStartOffset(document.getLineNumber(offset));
-  }
-
-  static int glowInvalidationPadding(boolean rainyNoir, int configuredRadius) {
-    int radius = rainyNoir ? EffectsSettings.MAX_RADIUS : configuredRadius;
-    return GlowAtlas.padding(radius);
-  }
-
-  private static int lineEnd(Document document, int offset) {
-    return document.getLineEndOffset(document.getLineNumber(offset));
   }
 }

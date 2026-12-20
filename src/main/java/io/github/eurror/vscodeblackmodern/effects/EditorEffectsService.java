@@ -11,6 +11,7 @@ import com.intellij.openapi.editor.colors.EditorColorsManager;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.util.messages.MessageBusConnection;
+import io.github.eurror.vscodeblackmodern.settings.EffectsSettings;
 import java.util.HashMap;
 import java.util.Map;
 import org.jetbrains.annotations.NotNull;
@@ -36,7 +37,7 @@ public final class EditorEffectsService implements Disposable {
     return ApplicationManager.getApplication().getService(EditorEffectsService.class);
   }
 
-  void attach(@NotNull Editor editor) {
+  public void attach(@NotNull Editor editor) {
     if (!(editor instanceof EditorEx editorEx)
         || editor.isDisposed()
         || attached.containsKey(editor)) return;
@@ -46,7 +47,7 @@ public final class EditorEffectsService implements Disposable {
     attached.put(editor, effects);
   }
 
-  void detach(@NotNull Editor editor) {
+  public void detach(@NotNull Editor editor) {
     EditorEffects effects = attached.remove(editor);
     if (effects != null) Disposer.dispose(effects);
   }
