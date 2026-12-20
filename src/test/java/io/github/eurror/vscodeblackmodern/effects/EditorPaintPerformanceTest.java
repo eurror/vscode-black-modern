@@ -220,31 +220,61 @@ public class EditorPaintPerformanceTest extends EditorPaintTestCase {
   }
 
   public void testFoldedFrameCollectionCostIsReported() {
-    EditorEx[] editors = {editorWithFold(100), editorWithFold(VisibleText.MAX_FRAME_CHARS + 1)};
-    long[][] samples = {new long[100], new long[100]};
+    int[] lengths = {100, 4096, 32_000, 65_000, VisibleText.MAX_FRAME_CHARS + 1};
+    EditorEx[] editors =
+        Arrays.stream(lengths).mapToObj(this::editorWithFold).toArray(EditorEx[]::new);
+    long[][] samples = new long[editors.length][200];
     BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
     Graphics2D g = image.createGraphics();
     try {
       Rectangle area = new Rectangle(0, 0, WIDTH, HEIGHT);
       FontRenderContext frc = g.getFontRenderContext();
-      for (int i = 0; i < 120; i++) {
+      for (int i = 0; i < 260; i++) {
         for (int j = 0; j < editors.length; j++) {
           int index = (i + j) % editors.length;
           long start = System.nanoTime();
           TextRuns.Frame frame = TextRuns.collect(editors[index], area, frc);
           long elapsed = System.nanoTime() - start;
           assertFalse(frame.runs().isEmpty());
-          if (i >= 20) samples[index][i - 20] = elapsed;
+          if (i >= 60) samples[index][i - 60] = elapsed;
         }
       }
     } finally {
       g.dispose();
     }
-    Arrays.sort(samples[0]);
-    Arrays.sort(samples[1]);
-    System.out.printf(
-        "[CyberpunkEffects] folded frame collect p50/p95 us: short %d/%d, large %d/%d%n",
-        samples[0][50] / 1000, samples[0][94] / 1000, samples[1][50] / 1000, samples[1][94] / 1000);
+    for (int i = 0; i < lengths.length; i++) {
+      Arrays.sort(samples[i]);
+      System.out.printf(
+          "[CyberpunkEffects] fold %d collect p50/p95 us: %d/%d%n",
+          lengths[i], samples[i][100] / 1000, samples[i][189] / 1000);
+    }
+  }
+
+  public void testPartialLineAtDoubleScaleCostIsReported() {
+    EditorEx editor = createColoredEditor(CODE.repeat(40));
+    BufferedImage image = paintWith(editor, 2, values -> values.allSchemes = true);
+    int padding = GlowAtlas.padding(new EffectsSettings.Values().glowRadius);
+    int height = editor.getLineHeight();
+    Rectangle[] clips =
+        Arrays.stream(new int[] {WIDTH, WIDTH / 2, WIDTH / 5})
+            .mapToObj(width -> new Rectangle(0, 8 * height - padding, width, height + 2 * padding))
+            .toArray(Rectangle[]::new);
+    long[][] samples = new long[clips.length][200];
+    for (int i = 0; i < 260; i++) {
+      for (int j = 0; j < clips.length; j++) {
+        int index = (i + j) % clips.length;
+        long start = System.nanoTime();
+        paintInto(editor, image, 2, clips[index]);
+        long elapsed = System.nanoTime() - start;
+        if (i >= 60) samples[index][i - 60] = elapsed;
+      }
+    }
+    for (int i = 0; i < clips.length; i++) {
+      Arrays.sort(samples[i]);
+      System.out.printf(
+          "[CyberpunkEffects] partial %d @2x p50/p95 us: %d/%d%n",
+          clips[i].width, samples[i][100] / 1000, samples[i][189] / 1000);
+    }
   }
 
   public void testGlowCompletionRepaintCostIsReported() throws InterruptedException {

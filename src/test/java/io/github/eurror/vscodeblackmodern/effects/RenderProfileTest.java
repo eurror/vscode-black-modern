@@ -13,7 +13,8 @@ public class RenderProfileTest extends TestCase {
       RenderProfile profile = RenderProfile.resolve(name, values, false);
       assertTrue(profile.glowActive());
       assertTrue(profile.gradientActive());
-      assertEquals(37, profile.glowPadding());
+      assertEquals(
+          GlowAtlas.padding(name.equals("Neon Overdrive") ? 12 : 24), profile.glowPadding());
       assertEquals(1f, profile.glowOpacity(), 0f);
     }
     RenderProfile christmas = RenderProfile.resolve("Christmas Night", values, false);

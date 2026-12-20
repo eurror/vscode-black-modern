@@ -75,17 +75,21 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     return word + 1;
   }
 
-  private static Color mix(List<Color> stops, float t, int alpha) {
+  private static int mix(List<Color> stops, float t) {
     float position = t * (stops.size() - 1);
     int fromIndex = Math.min((int) position, stops.size() - 1);
     int toIndex = Math.min(fromIndex + 1, stops.size() - 1);
     float progress = position - fromIndex;
-    Color from = stops.get(fromIndex);
-    Color to = stops.get(toIndex);
-    int red = Math.round(from.getRed() + (to.getRed() - from.getRed()) * progress);
-    int green = Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * progress);
-    int blue = Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * progress);
-    return PaletteColors.rgba(red << 16 | green << 8 | blue, alpha);
+    int from = stops.get(fromIndex).getRGB();
+    int to = stops.get(toIndex).getRGB();
+    return channel(from >>> 16, to >>> 16, progress) << 16
+        | channel(from >>> 8, to >>> 8, progress) << 8
+        | channel(from, to, progress);
+  }
+
+  private static int channel(int from, int to, float t) {
+    int start = from & 255;
+    return Math.round(start + ((to & 255) - start) * t);
   }
 
   private static List<Color> gradientStops(RenderProfile profile, Color color) {
@@ -145,8 +149,6 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     TokenSemantic base = palette == null ? null : palette.semanticForColor(run.color());
     List<Color> stops = palette == null ? gradientStops(profile, run.color()) : null;
     if (palette == null && stops == null) return 0;
-    if (!words.prepare(frame, run)) return 0;
-
     GlyphVector glyphs = run.glyphs();
     int glyphCount = glyphs.getNumGlyphs();
     float[] positions = run.positions();
@@ -164,13 +166,16 @@ final class GradientRenderer implements CustomHighlighterRenderer {
               && transform.getShearY() == 0;
       if (clipGlyphs) margin = 2 / Math.min(scale, 1);
     }
+    if (!words.prepare(frame, run, clip, margin)) return 0;
+    int original = run.color().getRGB();
+    int previousRgb = -1;
     int painted = 0;
-    for (int i = 0; i < glyphCount; i++) {
-      int word = words.index[glyphs.getGlyphCharIndex(i)];
+    for (int i = words.firstGlyph; i < words.limit; i++) {
+      int word = words.clipped ? 0 : words.index[glyphs.getGlyphCharIndex(i)];
       if (word < 0) continue;
       double width = words.end[word] - words.start[word];
       if (width < 1) continue;
-      if (clipGlyphs && glyphs.getGlyphTransform(i) == null) {
+      if (clipGlyphs && !words.clipped && glyphs.getGlyphTransform(i) == null) {
         Rectangle2D bounds = glyphs.getGlyphVisualBounds(i).getBounds2D();
         if (run.x() + bounds.getMaxX() < clip.x - margin
             || run.x() + bounds.getMinX() > clip.getMaxX() + margin) continue;
@@ -179,9 +184,12 @@ final class GradientRenderer implements CustomHighlighterRenderer {
       List<Color> glyphStops =
           palette == null ? stops : palette.stopsFor(frame.semanticAt(run, i, base));
       if (glyphStops == null) continue;
-      Color color = mix(glyphStops, progress, run.color().getAlpha());
-      if (color.getRGB() == run.color().getRGB()) continue;
-      g.setColor(color);
+      int rgb = mix(glyphStops, progress);
+      if (rgb == (original & 0xFFFFFF)) continue;
+      if (rgb != previousRgb) {
+        g.setColor(PaletteColors.rgba(rgb, original >>> 24));
+        previousRgb = rgb;
+      }
       GlyphVector single = singleGlyph(frame, run, i, frc);
       g.drawGlyphVector(single, run.x() + positions[2 * i], run.baseline() + positions[2 * i + 1]);
       painted++;
@@ -207,8 +215,16 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     private int[] index = new int[64];
     private double[] start = new double[8];
     private double[] end = new double[8];
+    private int firstGlyph;
+    private int limit;
+    private boolean clipped;
 
-    boolean prepare(TextRuns.Frame frame, TextRuns.Run run) {
+    boolean prepare(TextRuns.Frame frame, TextRuns.Run run, Rectangle clip, double margin) {
+      GlyphVector glyphs = run.glyphs();
+      firstGlyph = 0;
+      limit = glyphs.getNumGlyphs();
+      clipped = margin > 0 && frame.isSingleWord(run) && clipSingleWord(run, clip, margin);
+      if (clipped) return firstGlyph < limit;
       int length = run.end() - run.start();
       if (index.length < length) index = new int[Math.max(length, index.length * 2)];
       int count = wordsOf(frame, run, index);
@@ -219,7 +235,6 @@ final class GradientRenderer implements CustomHighlighterRenderer {
       }
       Arrays.fill(start, 0, count, Double.POSITIVE_INFINITY);
       Arrays.fill(end, 0, count, Double.NEGATIVE_INFINITY);
-      GlyphVector glyphs = run.glyphs();
       float[] positions = run.positions();
       for (int i = 0; i < glyphs.getNumGlyphs(); i++) {
         int word = index[glyphs.getGlyphCharIndex(i)];
@@ -228,6 +243,47 @@ final class GradientRenderer implements CustomHighlighterRenderer {
         end[word] = Math.max(end[word], positions[2 * i + 2]);
       }
       return true;
+    }
+
+    private boolean clipSingleWord(TextRuns.Run run, Rectangle clip, double margin) {
+      GlyphVector glyphs = run.glyphs();
+      if ((glyphs.getLayoutFlags()
+              & (GlyphVector.FLAG_HAS_TRANSFORMS
+                  | GlyphVector.FLAG_COMPLEX_GLYPHS
+                  | GlyphVector.FLAG_RUN_RTL))
+          != 0) return false;
+      float[] positions = run.positions();
+      // Measure each distinct glyph's ink relative to its origin, including overhangs.
+      int[] seen = new int[128];
+      double left = 0;
+      double right = 0;
+      for (int i = 0; i < limit; i++) {
+        float x = positions[2 * i];
+        if (!(x <= positions[2 * i + 2])) return false;
+        int code = glyphs.getGlyphCode(i);
+        int slot = code & (seen.length - 1);
+        if (code != 0 && seen[slot] == code) continue;
+        seen[slot] = code;
+        Rectangle2D bounds = glyphs.getGlyphVisualBounds(i).getBounds2D();
+        left = Math.min(left, bounds.getMinX() - x);
+        right = Math.max(right, bounds.getMaxX() - x);
+      }
+      start[0] = positions[0];
+      end[0] = run.advance();
+      firstGlyph = lowerBound(positions, clip.getMinX() - run.x() - right - margin);
+      limit = lowerBound(positions, clip.getMaxX() - run.x() - left + margin + 1);
+      return true;
+    }
+
+    private static int lowerBound(float[] positions, double x) {
+      int low = 0;
+      int high = positions.length / 2 - 1;
+      while (low < high) {
+        int mid = (low + high) >>> 1;
+        if (positions[mid * 2] < x) low = mid + 1;
+        else high = mid;
+      }
+      return low;
     }
   }
 }

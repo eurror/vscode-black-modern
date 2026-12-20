@@ -37,17 +37,25 @@ public enum SemanticPalette {
       new Style(WARNING, 0xFFB000));
 
   private final Map<Integer, TokenSemantic> colors;
+  private final int maxGlowRadius;
   private final Map<TokenSemantic, Style> styles = new EnumMap<>(TokenSemantic.class);
   private final Map<TokenSemantic, Color> gradientGlows = new EnumMap<>(TokenSemantic.class);
 
   SemanticPalette(Style... definitions) {
     Map<Integer, TokenSemantic> byColor = new HashMap<>();
+    int maxRadius = 0;
     for (Style style : definitions) {
       if (style.rgb != null) byColor.put(style.rgb, style.token);
+      maxRadius = Math.max(maxRadius, style.radius);
       styles.put(style.token, style);
       gradientGlows.put(style.token, alignGlow(style.glow, style.gradient));
     }
     colors = Map.copyOf(byColor);
+    maxGlowRadius = maxRadius;
+  }
+
+  public int maxGlowRadius() {
+    return maxGlowRadius;
   }
 
   public TokenSemantic semanticForColor(Color color) {

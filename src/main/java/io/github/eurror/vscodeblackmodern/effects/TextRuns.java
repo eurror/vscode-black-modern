@@ -78,11 +78,14 @@ final class TextRuns {
     VisibleText visible = VisibleText.collect(editor, text, area);
     GlyphLayout layout = new GlyphLayout(editor, text, frc, area);
     List<TokenRange> ranges = new ArrayList<>();
+    int firstFold = 0;
     for (TextRange span : visible.spans()) {
       TextRuns collector = new TextRuns(editor, text, span, useDiagnostics);
       collector.resolveAttributes();
       collector.excludeSelectionWithOwnForeground();
-      collector.resolveLayoutBreaks();
+      while (firstFold < visible.folds().size()
+          && visible.folds().get(firstFold).getEndOffset() <= collector.start) firstFold++;
+      collector.resolveLayoutBreaks(visible.folds(), firstFold);
       collector.markChunkCuts(visible.chunkCuts());
       collector.buildRuns(layout);
       ranges.add(new TokenRange(collector.start, collector.end, collector.tokenStarts));
@@ -197,9 +200,10 @@ final class TextRuns {
     }
   }
 
-  private void resolveLayoutBreaks() {
-    for (FoldRegion fold : editor.getFoldingModel().getRegionsOverlappingWith(start, end)) {
-      if (fold.isExpanded()) continue;
+  private void resolveLayoutBreaks(List<FoldRegion> folds, int firstFold) {
+    for (int i = firstFold; i < folds.size(); i++) {
+      FoldRegion fold = folds.get(i);
+      if (fold.getStartOffset() >= end) break;
       int from = Math.max(fold.getStartOffset(), start) - start;
       int to = Math.min(fold.getEndOffset(), end) - start;
       if (from < to) folded.set(from, to);
@@ -303,6 +307,20 @@ final class TextRuns {
 
     boolean isDiagnosticError(int offset) {
       return diagnostics.isError(offset);
+    }
+
+    boolean isSingleWord(Run run) {
+      if (!diagnostics.errors().isEmpty()) return false;
+      for (TokenRange range : ranges) {
+        if (run.start() < range.start() || run.end() > range.end()) continue;
+        int next = range.tokenStarts().nextSetBit(run.start() - range.start() + 1);
+        if (next >= 0 && next < run.end() - range.start()) return false;
+        for (int i = run.start(); i < run.end(); i++) {
+          if (Character.isWhitespace(text.charAt(i))) return false;
+        }
+        return true;
+      }
+      return false;
     }
 
     TokenSemantic semanticAt(Run run, int glyphIndex, TokenSemantic base) {

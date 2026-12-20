@@ -38,7 +38,7 @@ record RenderProfile(
     return new RenderProfile(
         enabled && values.glowEnabled && (palette != null || values.glowOpacity > 0),
         enabled && values.gradientEnabled && (fixedColors || values.gradientHueShift != 0),
-        palette == null ? values.glowRadius : EffectsSettings.MAX_RADIUS,
+        palette == null ? values.glowRadius : palette.maxGlowRadius(),
         fixedColors ? 1f : values.glowOpacity / 100f,
         values.gradientHueShift,
         christmas ? values.gradientPreset : null,

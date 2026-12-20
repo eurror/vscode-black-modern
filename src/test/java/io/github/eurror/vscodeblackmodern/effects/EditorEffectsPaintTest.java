@@ -8,6 +8,7 @@ import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.markup.HighlighterLayer;
 import com.intellij.openapi.editor.markup.HighlighterTargetArea;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
+import com.intellij.openapi.util.TextRange;
 import com.intellij.testFramework.EditorTestUtil;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -196,6 +197,23 @@ public class EditorEffectsPaintTest extends EditorPaintTestCase {
     assertFalse(runs.toString(), runs.stream().anyMatch(run -> run.length() > 1000));
   }
 
+  public void testCollapsedTextBelowFrameLimitDoesNotReachAttributeCollection() {
+    EditorEx editor = editorWithFold(65_000);
+    var document = editor.getDocument();
+    VisibleText visible =
+        VisibleText.collect(
+            editor, document.getImmutableCharSequence(), new Rectangle(0, 0, WIDTH, HEIGHT));
+    assertEquals(
+        document.getTextLength() - 65_000,
+        visible.spans().stream().mapToInt(TextRange::getLength).sum());
+    assertEquals(visibleRunSummary(editorWithFold(100)), visibleRunSummary(editor));
+    editor
+        .getFoldingModel()
+        .runBatchFoldingOperation(
+            () -> editor.getFoldingModel().getAllFoldRegions()[0].setExpanded(true));
+    assertTrue(visibleRunTexts(editor).stream().anyMatch(s -> s.startsWith("xxx")));
+  }
+
   public void testLargeCollapsedRegionPreservesVisibleRuns() {
     EditorEx small = editorWithFold(100);
     EditorEx large = editorWithFold(VisibleText.MAX_FRAME_CHARS + 1);
@@ -247,6 +265,31 @@ public class EditorEffectsPaintTest extends EditorPaintTestCase {
           assertEquals(
               "partial repaint at " + x + "," + y, full.getRGB(x, y), partial.getRGB(x, y));
         }
+      }
+    }
+  }
+
+  public void testClippedLongWordKeepsTheFullGradientAtBothEdges() {
+    EditorEx editor = createColoredEditor("fjW".repeat(157));
+    editor.getContentComponent().setSize(10_000, HEIGHT);
+    editor.getColorsScheme().setUseLigatures(false);
+    applySettings(values -> {
+      values.allSchemes = true;
+      values.glowEnabled = false;
+    });
+    for (double scale : new double[] {1, 1.25, 2}) {
+      int width = (int) (6000 * scale);
+      int height = (int) (editor.getLineHeight() * scale);
+      BufferedImage full = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+      BufferedImage partial = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+      paintInto(editor, full, scale, new Rectangle(0, 0, 6000, editor.getLineHeight()));
+      for (int x : new int[] {0, 448, 1952, 3488}) {
+        Rectangle clip = new Rectangle(x, 0, 160, editor.getLineHeight());
+        paintInto(editor, partial, scale, clip);
+        assertEquals(
+            0,
+            countDifferent(
+                full, partial, new Rectangle((int) (x * scale), 0, (int) (160 * scale), height)));
       }
     }
   }

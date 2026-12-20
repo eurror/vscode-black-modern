@@ -29,6 +29,7 @@ import org.jetbrains.annotations.TestOnly;
 import org.jspecify.annotations.NonNull;
 
 final class GlowAtlas {
+  static final int MAX_WORD_GLYPHS = 32;
   static final GlowMask PENDING =
       new GlowMask(ImageUtil.createImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
   private static final Logger LOG = Logger.getInstance(GlowAtlas.class);
@@ -42,6 +43,7 @@ final class GlowAtlas {
       new GlowMask(ImageUtil.createImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
   private final SequencedMap<Key, GlowMask> masks = new LinkedHashMap<>(512, 0.75f, true);
   private final Set<Key> pending = new HashSet<>();
+  private final Key[] probes = new Key[MAX_WORD_GLYPHS + 1];
   private final Map<JComponent, Rectangle> waiting = new WeakHashMap<>();
   private final AtomicBoolean repaintScheduled = new AtomicBoolean();
   private final ThreadPoolExecutor executor;
@@ -91,18 +93,13 @@ final class GlowAtlas {
     if (closed || !Double.isFinite(scale) || scale <= 0 || from >= to) return null;
     GlyphVector glyphs = run.glyphs();
     int count = to - from;
-    int[] codes = glyphs.getGlyphCodes(from, count, null);
-    float[] points = run.positions();
-    int origin = 2 * from;
-    int[] positions = new int[2 * count];
-    for (int i = 0; i < positions.length; i += 2) {
-      positions[i] = (int) Math.round((points[origin + i] - points[origin]) * scale);
-      positions[i + 1] = (int) Math.round((points[origin + i + 1] - points[origin + 1]) * scale);
-    }
-    Key key = new Key(run.font(), codes, positions, argb, (int) Math.round(scale * 100), radius);
+    Key key = count <= MAX_WORD_GLYPHS ? probe(count) : new Key(count);
+    key.prepare(run, from, scale, radius, argb);
     GlowMask mask = masks.get(key);
     if (mask != null) return mask == NO_MASK ? null : mask;
     if (pending.contains(key) || pending.size() >= MAX_PENDING) return PENDING;
+    // Transfer ownership before publishing. Pending and cached keys are never reused as probes.
+    if (count <= MAX_WORD_GLYPHS) probes[count] = null;
     int charFrom = run.start() + glyphs.getGlyphCharIndex(from);
     int charTo =
         to < glyphs.getNumGlyphs() ? run.start() + glyphs.getGlyphCharIndex(to) : run.end();
@@ -118,10 +115,16 @@ final class GlowAtlas {
     return PENDING;
   }
 
+  private Key probe(int count) {
+    if (probes[count] == null) probes[count] = new Key(count);
+    return probes[count];
+  }
+
   synchronized void clear() {
     generation++;
     executor.getQueue().clear();
     pending.clear();
+    Arrays.fill(probes, null);
     masks.clear();
     bytes = 0;
     waiting.clear();
@@ -219,20 +222,30 @@ final class GlowAtlas {
 
   // The pending set and the atlas share this key. Hash the glyph arrays once, by content.
   private static final class Key {
-    private final Font font;
+    private Font font;
     private final int[] glyphs;
     private final int[] positions;
-    private final int argb;
-    private final int scalePercent;
-    private final int radius;
-    private final int hash;
+    private int argb;
+    private int scalePercent;
+    private int radius;
+    private int hash;
 
-    Key(Font font, int[] glyphs, int[] positions, int argb, int scalePercent, int radius) {
-      this.font = font;
-      this.glyphs = glyphs;
-      this.positions = positions;
+    Key(int count) {
+      glyphs = new int[count];
+      positions = new int[2 * count];
+    }
+
+    void prepare(TextRuns.Run run, int from, double scale, int radius, int argb) {
+      font = run.font();
+      run.glyphs().getGlyphCodes(from, glyphs.length, glyphs);
+      float[] points = run.positions();
+      int origin = 2 * from;
+      for (int i = 0; i < positions.length; i += 2) {
+        positions[i] = (int) Math.round((points[origin + i] - points[origin]) * scale);
+        positions[i + 1] = (int) Math.round((points[origin + i + 1] - points[origin + 1]) * scale);
+      }
       this.argb = argb;
-      this.scalePercent = scalePercent;
+      scalePercent = (int) Math.round(scale * 100);
       this.radius = radius;
       int h = font.hashCode();
       h = 31 * h + Arrays.hashCode(glyphs);

@@ -11,11 +11,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-record VisibleText(List<TextRange> spans, List<Integer> chunkCuts) {
+record VisibleText(List<TextRange> spans, List<Integer> chunkCuts, List<FoldRegion> folds) {
   static final int MAX_FRAME_CHARS = 64 * 1024;
   private static final int MAX_SPARSE_VISUAL_LINES = 256;
   private static final int MAX_SPARSE_FOLDS = 256;
-  private static final int LONG_LINE_CHARS = 1024;
+  static final int LONG_LINE_CHARS = 1024;
   private static final int LINE_CHUNK_CHARS = 512;
   private static final int MAX_VISIBLE_CHUNKS = 8;
 
@@ -25,11 +25,17 @@ record VisibleText(List<TextRange> spans, List<Integer> chunkCuts) {
     int from = editor.visualPositionToOffset(new VisualPosition(firstLine, 0));
     int end =
         Math.min(text.length(), editor.visualPositionToOffset(new VisualPosition(lastLine + 1, 0)));
-    if (end <= from) return new VisibleText(List.of(), List.of());
-    if (end - from <= MAX_FRAME_CHARS && !hasLongLine(editor.getDocument(), from, end))
-      return new VisibleText(List.of(new TextRange(from, end)), List.of());
+    if (end <= from) return new VisibleText(List.of(), List.of(), List.of());
+    List<FoldRegion> folds = collapsedFolds(editor, from, end);
+    boolean dense = end - from <= MAX_FRAME_CHARS && !hasLongLine(editor.getDocument(), from, end);
+    if (dense && folds.isEmpty())
+      return new VisibleText(List.of(new TextRange(from, end)), List.of(), folds);
+    SpanBuilder builder = new SpanBuilder(folds);
+    if (dense) {
+      builder.addUnfolded(from, end);
+      return new VisibleText(builder.spans, List.of(), folds);
+    }
 
-    SpanBuilder builder = new SpanBuilder();
     List<Integer> cuts = new ArrayList<>();
     for (int line = firstLine;
         line <= lastLine
@@ -48,13 +54,24 @@ record VisibleText(List<TextRange> spans, List<Integer> chunkCuts) {
           for (int chunk = first + 1; chunk <= last; chunk++)
             cuts.add(chunkCut(text, start, to, chunk));
           builder.addUnfolded(
-              editor, chunkCut(text, start, to, first), chunkCut(text, start, to, last + 1));
+              chunkCut(text, start, to, first), chunkCut(text, start, to, last + 1));
           continue;
         }
       }
-      builder.addUnfolded(editor, start, to);
+      builder.addUnfolded(start, to);
     }
-    return new VisibleText(builder.spans, cuts);
+    return new VisibleText(builder.spans, cuts, folds);
+  }
+
+  private static List<FoldRegion> collapsedFolds(EditorEx editor, int from, int to) {
+    List<FoldRegion> overlapping = editor.getFoldingModel().getRegionsOverlappingWith(from, to);
+    if (overlapping.isEmpty()) return List.of();
+    List<FoldRegion> collapsed = new ArrayList<>();
+    for (FoldRegion fold : overlapping) {
+      if (!fold.isExpanded()) collapsed.add(fold);
+    }
+    if (collapsed.size() > 1) collapsed.sort(Comparator.comparingInt(FoldRegion::getStartOffset));
+    return collapsed;
   }
 
   private static boolean hasLongLine(Document document, int start, int end) {
@@ -90,23 +107,31 @@ record VisibleText(List<TextRange> spans, List<Integer> chunkCuts) {
 
   private static final class SpanBuilder {
     private final List<TextRange> spans = new ArrayList<>();
+    private final List<FoldRegion> folds;
+    private int nextFold;
+    private int splits;
     private int remaining = MAX_FRAME_CHARS;
 
-    void addUnfolded(EditorEx editor, int from, int to) {
-      if (to - from <= MAX_FRAME_CHARS) {
-        add(from, to);
-        return;
-      }
-      List<FoldRegion> overlapping = editor.getFoldingModel().getRegionsOverlappingWith(from, to);
-      if (overlapping.size() > MAX_SPARSE_FOLDS) return;
-      List<FoldRegion> folds = new ArrayList<>(overlapping);
-      folds.removeIf(FoldRegion::isExpanded);
-      folds.sort(Comparator.comparingInt(FoldRegion::getStartOffset));
+    SpanBuilder(List<FoldRegion> folds) {
+      this.folds = folds;
+    }
+
+    void addUnfolded(int from, int to) {
       int cursor = from;
-      for (FoldRegion fold : folds) {
-        int foldStart = Math.clamp(fold.getStartOffset(), from, to);
-        if (foldStart > cursor) add(cursor, foldStart);
-        cursor = Math.max(cursor, Math.clamp(fold.getEndOffset(), from, to));
+      while (nextFold < folds.size() && splits < MAX_SPARSE_FOLDS) {
+        FoldRegion fold = folds.get(nextFold);
+        if (fold.getStartOffset() >= to) break;
+        // Skip small folds in-place rather than restarting the lexer on either side.
+        if (fold.getEndOffset() <= cursor
+            || fold.getEndOffset() - fold.getStartOffset() <= LONG_LINE_CHARS) {
+          nextFold++;
+          continue;
+        }
+        if (fold.getStartOffset() > cursor) add(cursor, fold.getStartOffset());
+        cursor = fold.getEndOffset();
+        if (cursor > to) return;
+        nextFold++;
+        splits++;
       }
       add(cursor, to);
     }

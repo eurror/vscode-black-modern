@@ -11,8 +11,8 @@
     warning/error styling. Licensed under the BSD 2-Clause License.
   </description>
 
-  <change-notes>Added Neon Overdrive, with the specified cyberpunk UI palette, semantic gradients, and selective RGBA
-    glow effects.
+  <change-notes>
+    Significantly improved performance for large files while glowing and gradient are enabled
   </change-notes>
 
   <depends>com.intellij.modules.platform</depends>

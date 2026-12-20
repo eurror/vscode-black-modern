@@ -6,7 +6,10 @@ import com.intellij.openapi.editor.colors.EditorColors;
 import com.intellij.openapi.editor.colors.EditorColorsManager;
 import com.intellij.openapi.editor.colors.EditorColorsScheme;
 import com.intellij.openapi.editor.ex.EditorEx;
+import com.intellij.openapi.editor.markup.HighlighterLayer;
+import com.intellij.openapi.editor.markup.HighlighterTargetArea;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
+import com.intellij.openapi.editor.markup.TextAttributes;
 import com.intellij.testFramework.EditorTestUtil;
 import com.intellij.testFramework.PlatformTestUtil;
 import io.github.eurror.vscodeblackmodern.settings.EffectsSettings;
@@ -150,6 +153,48 @@ public class GlowAtlasTest extends EditorPaintTestCase {
       g.dispose();
       atlas.close();
     }
+  }
+
+  public void testReusingLookupBuffersDoesNotChangeCachedWords() {
+    TextRuns.Frame frame = visibleFrame(createColoredEditor("abc"), false);
+    TextRuns.Run run = frame.runs().getFirst();
+    GlowAtlas atlas = new GlowAtlas();
+    try {
+      GlowMask first = awaitMask(atlas, frame, run, 0, 6);
+      GlowMask second = awaitMask(atlas, frame, run, 1, 6);
+      assertNotSame(first, second);
+      assertSame(first, awaitMask(atlas, frame, run, 0, 6));
+      assertNotNull(awaitMask(atlas, frame, run, 2, 6));
+      assertSame(second, awaitMask(atlas, frame, run, 1, 6));
+      assertSame(first, awaitMask(atlas, frame, run, 0, 6));
+      assertEquals(3, atlas.size());
+    } finally {
+      atlas.close();
+    }
+  }
+
+  public void testRecolorBoundsCoverAllChangedPixelsAtDoubleScale() {
+    String text = "function alpha() { return computeValue(argument); }";
+    EditorEx editor = createColoredEditor(text);
+    editor.getColorsScheme().setUseLigatures(false);
+    int from = text.indexOf("Value");
+    int to = from + 3;
+    BufferedImage before = paintWith(editor, 2, values -> values.allSchemes = true);
+    Rectangle strip = new Rectangle(0, 0, WIDTH, HEIGHT);
+    Rectangle dirty = EditorEffects.recolorBounds(editor, from, to, GlowAtlas.padding(6), strip);
+    assertTrue(dirty.width < strip.width);
+    TextAttributes attrs = new TextAttributes();
+    attrs.setForegroundColor(Color.ORANGE);
+    editor
+        .getMarkupModel()
+        .addRangeHighlighter(
+            from, to, HighlighterLayer.SYNTAX + 2, attrs, HighlighterTargetArea.EXACT_RANGE);
+    BufferedImage after = paintWith(editor, 2, values -> values.allSchemes = true);
+    assertTrue(countDifferent(before, after) > 0);
+    paintInto(editor, before, 2, dirty);
+    assertEquals(0, countDifferent(before, after));
+    addInlay(editor, from);
+    assertEquals(strip, EditorEffects.recolorBounds(editor, from, to, GlowAtlas.padding(6), strip));
   }
 
   public void testGlowRasterizesWordsOnlyAndSkipsWhitespace() {

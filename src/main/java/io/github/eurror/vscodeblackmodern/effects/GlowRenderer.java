@@ -22,7 +22,6 @@ import org.jetbrains.annotations.NotNull;
 
 final class GlowRenderer implements CustomHighlighterRenderer {
   private static final int INVISIBLE_GLYPH = 0xFFFF;
-  private static final int MAX_WORD_GLYPHS = 32;
   private static final int MAX_PENDING_RUN_BOUNDS = 16;
   private static final int MAX_PENDING_RUN_GLYPHS = 256;
 
@@ -82,12 +81,13 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     if (frame.runs().isEmpty() || !(scale > 0)) return;
 
     Graphics2D gg = (Graphics2D) g2.create();
-    GlowPass pass = new GlowPass(gg, frame, profile, clip, area, scale);
+    GlowPass pass;
     try {
       gg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, profile.glowOpacity()));
       gg.setRenderingHint(
           RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
       gg.scale(1 / scale, 1 / scale);
+      pass = new GlowPass(gg, frame, profile, clip, area, scale, gg.getClipBounds());
       for (TextRuns.Run run : frame.runs()) pass.paintRun(run);
     } finally {
       gg.dispose();
@@ -104,6 +104,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     private final Rectangle clip;
     private final Rectangle area;
     private final double scale;
+    private final Rectangle maskClip;
     private Rectangle pending;
     private int pendingRuns;
     private int drawn;
@@ -129,7 +130,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
         if (!inks(frame.text(), run, from)) continue;
         TokenSemantic semantic = palette == null ? null : frame.semanticAt(run, from, base);
         while (i < count
-            && i - from < MAX_WORD_GLYPHS
+            && i - from < GlowAtlas.MAX_WORD_GLYPHS
             && inks(frame.text(), run, i)
             && (palette == null || frame.semanticAt(run, i, base) == semantic)) i++;
         double left = run.x() + positions[2 * from];
@@ -146,12 +147,9 @@ final class GlowRenderer implements CustomHighlighterRenderer {
           runPending = true;
         } else if (mask != null) {
           double top = run.baseline() + positions[2 * from + 1];
-          graphics.drawImage(
-              mask.image(),
-              (int) Math.round(left * scale) + mask.dx(),
-              (int) Math.round(top * scale) + mask.dy(),
-              null);
-          drawn++;
+          if (mask.draw(
+              graphics, maskClip, (int) Math.round(left * scale), (int) Math.round(top * scale)))
+            drawn++;
         }
       }
       if (runPending && pending != clip) includePending(run);

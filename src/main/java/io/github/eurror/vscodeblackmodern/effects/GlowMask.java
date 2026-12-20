@@ -12,10 +12,14 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
 import org.jetbrains.annotations.Nullable;
 
-record GlowMask(BufferedImage image, int dx, int dy) {
+record GlowMask(BufferedImage image, int dx, int dy, int left, int top, int right, int bottom) {
   private static final int MAX_RASTER_DIMENSION = 2048;
   private static final long MAX_RASTER_PIXELS = 1L << 20;
   private static final float GAIN = 2.5f;
+
+  GlowMask(BufferedImage image, int dx, int dy) {
+    this(image, dx, dy, 0, 0, image.getWidth(), image.getHeight());
+  }
 
   static int kernelRadius(int radius, double scale) {
     return (int) Math.ceil(1.5 * radius * scale);
@@ -31,7 +35,7 @@ record GlowMask(BufferedImage image, int dx, int dy) {
     float[] alpha = coverage(device, bounds);
     float[] blurred =
         GaussianBlur.blur(alpha, bounds.width, bounds.height, radius * scale / 2, padding);
-    return new GlowMask(colorize(blurred, bounds, argb), bounds.x, bounds.y);
+    return colorize(blurred, bounds, argb);
   }
 
   private static boolean safeRaster(Rectangle2D bounds, double scale, int padding) {
@@ -63,25 +67,43 @@ record GlowMask(BufferedImage image, int dx, int dy) {
     return alpha;
   }
 
-  private static BufferedImage colorize(float[] blurred, Rectangle bounds, int argb) {
+  private static @Nullable GlowMask colorize(float[] blurred, Rectangle bounds, int argb) {
     int opacity = argb >>> 24;
     int red = argb >> 16 & 0xFF;
     int green = argb >> 8 & 0xFF;
     int blue = argb & 0xFF;
     int[] premultiplied = new int[blurred.length];
-    for (int i = 0; i < blurred.length; i++) {
-      int coverage = Math.round(Math.clamp(blurred[i] * GAIN, 0f, 1f) * 255);
-      int a = (coverage * opacity + 127) / 255;
-      premultiplied[i] =
-          a << 24
-              | (red * a + 127) / 255 << 16
-              | (green * a + 127) / 255 << 8
-              | (blue * a + 127) / 255;
+    int left = bounds.width, right = 0, top = bounds.height, bottom = 0;
+    for (int y = 0; y < bounds.height; y++) {
+      for (int x = 0; x < bounds.width; x++) {
+        int i = y * bounds.width + x;
+        int coverage = Math.round(Math.clamp(blurred[i] * GAIN, 0f, 1f) * 255);
+        int a = (coverage * opacity + 127) / 255;
+        if (a == 0) continue;
+        left = Math.min(left, x);
+        right = Math.max(right, x + 1);
+        top = Math.min(top, y);
+        bottom = y + 1;
+        premultiplied[i] =
+            a << 24
+                | (red * a + 127) / 255 << 16
+                | (green * a + 127) / 255 << 8
+                | (blue * a + 127) / 255;
+      }
     }
+    if (bottom == 0) return null;
     BufferedImage image =
         ImageUtil.createImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_ARGB_PRE);
     image.getRaster().setDataElements(0, 0, bounds.width, bounds.height, premultiplied);
-    return image;
+    return new GlowMask(image, bounds.x, bounds.y, left, top, right, bottom);
+  }
+
+  boolean draw(Graphics2D g, Rectangle clip, int originX, int originY) {
+    int x = originX + dx;
+    int y = originY + dy;
+    if (!clip.intersects(x + left, y + top, right - left, bottom - top)) return false;
+    return g.drawImage(
+        image, x + left, y + top, x + right, y + bottom, left, top, right, bottom, null);
   }
 
   long bytes() {
