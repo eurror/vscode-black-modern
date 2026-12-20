@@ -4,7 +4,6 @@ import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer;
 import com.intellij.openapi.editor.markup.RangeHighlighter;
-import com.intellij.util.ui.UIUtil;
 import io.github.eurror.vscodeblackmodern.effects.palette.SemanticPalette;
 import io.github.eurror.vscodeblackmodern.effects.palette.TokenSemantic;
 import io.github.eurror.vscodeblackmodern.settings.ChristmasGradientPresets;
@@ -18,9 +17,6 @@ import java.awt.RenderingHints;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.geom.Rectangle2D;
-import java.awt.image.BufferedImage;
-import java.util.HashMap;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.NotNull;
 
@@ -29,13 +25,11 @@ final class GlowRenderer implements CustomHighlighterRenderer {
   private static final int MAX_WORD_GLYPHS = 32;
   private static final int MAX_PENDING_RUN_BOUNDS = 16;
   private static final int MAX_PENDING_RUN_GLYPHS = 256;
-  private static final int MAX_TINTED_MASKS = 256;
 
   private final EffectsSettings settings;
   private final GlowAtlas atlas;
   private final SharedFrame sharedFrame;
   private final PaintStats stats;
-  private final Map<TintedMask, BufferedImage> tintedMasks = new HashMap<>();
 
   GlowRenderer(EffectsSettings settings, GlowAtlas atlas, SharedFrame sharedFrame) {
     this.settings = settings;
@@ -44,8 +38,8 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     this.stats = new PaintStats("glow", atlas);
   }
 
-  private static boolean inks(CharSequence text, TextRuns.Run run, int[] codes, int index) {
-    if ((codes[index] | 1) == INVISIBLE_GLYPH) return false;
+  private static boolean inks(CharSequence text, TextRuns.Run run, int index) {
+    if ((run.glyphs().getGlyphCode(index) | 1) == INVISIBLE_GLYPH) return false;
     char c = text.charAt(run.start() + run.glyphs().getGlyphCharIndex(index));
     return !Character.isWhitespace(c) && !Character.isSpaceChar(c);
   }
@@ -88,7 +82,7 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     if (frame.runs().isEmpty() || !(scale > 0)) return;
 
     Graphics2D gg = (Graphics2D) g2.create();
-    GlowPass pass = new GlowPass(editor, gg, frame, profile, clip, area, scale);
+    GlowPass pass = new GlowPass(gg, frame, profile, clip, area, scale);
     try {
       gg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, profile.glowOpacity()));
       gg.setRenderingHint(
@@ -102,36 +96,8 @@ final class GlowRenderer implements CustomHighlighterRenderer {
     stats.record(startNanos, pass.drawn);
   }
 
-  private BufferedImage tinted(Editor editor, BufferedImage source, Color color) {
-    int argb = color.getRGB();
-    TintedMask key = new TintedMask(source, argb);
-    BufferedImage cached = tintedMasks.get(key);
-    if (cached != null) return cached;
-    BufferedImage result =
-        UIUtil.createImage(
-            editor.getContentComponent(),
-            source.getWidth(),
-            source.getHeight(),
-            BufferedImage.TYPE_INT_ARGB);
-    int opacity = argb >>> 24;
-    int rgb = argb & 0xFFFFFF;
-    for (int y = 0; y < source.getHeight(); y++) {
-      for (int x = 0; x < source.getWidth(); x++) {
-        int sourceAlpha = source.getRGB(x, y) >>> 24;
-        int alpha = (sourceAlpha * opacity + 127) / 255;
-        result.setRGB(x, y, (alpha << 24) | rgb);
-      }
-    }
-    if (tintedMasks.size() >= MAX_TINTED_MASKS) tintedMasks.clear();
-    tintedMasks.put(key, result);
-    return result;
-  }
-
-  private record TintedMask(BufferedImage source, int color) {}
-
   @RequiredArgsConstructor
   private final class GlowPass {
-    private final Editor editor;
     private final Graphics2D graphics;
     private final TextRuns.Frame frame;
     private final RenderProfile profile;
@@ -154,18 +120,17 @@ final class GlowRenderer implements CustomHighlighterRenderer {
       TokenSemantic base = palette == null ? null : palette.semanticForColor(run.color());
       GlyphVector glyphs = run.glyphs();
       int count = glyphs.getNumGlyphs();
-      int[] codes = glyphs.getGlyphCodes(0, count, null);
-      float[] positions = glyphs.getGlyphPositions(0, count + 1, null);
+      float[] positions = run.positions();
       float margin = run.font().getSize2D() * 2;
       boolean runPending = false;
       int radius = profile.glowRadius();
       for (int i = 0; i < count; ) {
         int from = i++;
-        if (!inks(frame.text(), run, codes, from)) continue;
+        if (!inks(frame.text(), run, from)) continue;
         TokenSemantic semantic = palette == null ? null : frame.semanticAt(run, from, base);
         while (i < count
             && i - from < MAX_WORD_GLYPHS
-            && inks(frame.text(), run, codes, i)
+            && inks(frame.text(), run, i)
             && (palette == null || frame.semanticAt(run, i, base) == semantic)) i++;
         double left = run.x() + positions[2 * from];
         double right = run.x() + positions[2 * i];
@@ -175,13 +140,14 @@ final class GlowRenderer implements CustomHighlighterRenderer {
           if (tint == null) continue;
           radius = palette.glowRadius(semantic);
         }
-        GlowMask mask = atlas.word(frame.text(), run, from, i, scale, radius);
+        int argb = tint == null ? run.color().getRGB() | 0xFF000000 : tint.getRGB();
+        GlowMask mask = atlas.word(frame.text(), run, from, i, scale, radius, argb);
         if (mask == GlowAtlas.PENDING) {
           runPending = true;
         } else if (mask != null) {
           double top = run.baseline() + positions[2 * from + 1];
           graphics.drawImage(
-              tint == null ? mask.image() : tinted(editor, mask.image(), tint),
+              mask.image(),
               (int) Math.round(left * scale) + mask.dx(),
               (int) Math.round(top * scale) + mask.dy(),
               null);

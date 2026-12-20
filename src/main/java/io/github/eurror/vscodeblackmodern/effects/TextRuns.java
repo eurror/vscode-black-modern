@@ -263,7 +263,12 @@ final class TextRuns {
       float x,
       float baseline,
       GlyphVector glyphs,
-      boolean exact) {
+      boolean exact,
+      float[] positions) {
+    double advance() {
+      return positions[positions.length - 2];
+    }
+
     GlyphVector singleGlyph(CharSequence text, int index, FontRenderContext frc) {
       int code = glyphs.getGlyphCode(index);
       int from = start + glyphs.getGlyphCharIndex(index);

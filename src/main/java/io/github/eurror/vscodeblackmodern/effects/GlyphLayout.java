@@ -163,7 +163,16 @@ final class GlyphLayout {
 
   private record Piece(int from, int to, Font font, Color color) {
     Run run(float x, float baseline, GlyphVector glyphs, boolean exact) {
-      return new Run(from, to, font, color, x, baseline, glyphs, exact);
+      return new Run(
+          from,
+          to,
+          font,
+          color,
+          x,
+          baseline,
+          glyphs,
+          exact,
+          glyphs.getGlyphPositions(0, glyphs.getNumGlyphs() + 1, null));
     }
   }
 }

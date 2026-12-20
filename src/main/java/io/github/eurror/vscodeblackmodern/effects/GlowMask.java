@@ -21,7 +21,7 @@ record GlowMask(BufferedImage image, int dx, int dy) {
     return (int) Math.ceil(1.5 * radius * scale);
   }
 
-  static @Nullable GlowMask render(Shape outline, double scale, int radius, int rgb) {
+  static @Nullable GlowMask render(Shape outline, double scale, int radius, int argb) {
     int padding = kernelRadius(radius, scale);
     if (!safeRaster(outline.getBounds2D(), scale, padding)) return null;
     Shape device = AffineTransform.getScaleInstance(scale, scale).createTransformedShape(outline);
@@ -31,7 +31,7 @@ record GlowMask(BufferedImage image, int dx, int dy) {
     float[] alpha = coverage(device, bounds);
     float[] blurred =
         GaussianBlur.blur(alpha, bounds.width, bounds.height, radius * scale / 2, padding);
-    return new GlowMask(colorize(blurred, bounds, rgb), bounds.x, bounds.y);
+    return new GlowMask(colorize(blurred, bounds, argb), bounds.x, bounds.y);
   }
 
   private static boolean safeRaster(Rectangle2D bounds, double scale, int padding) {
@@ -63,13 +63,15 @@ record GlowMask(BufferedImage image, int dx, int dy) {
     return alpha;
   }
 
-  private static BufferedImage colorize(float[] blurred, Rectangle bounds, int rgb) {
-    int red = rgb >> 16 & 0xFF;
-    int green = rgb >> 8 & 0xFF;
-    int blue = rgb & 0xFF;
+  private static BufferedImage colorize(float[] blurred, Rectangle bounds, int argb) {
+    int opacity = argb >>> 24;
+    int red = argb >> 16 & 0xFF;
+    int green = argb >> 8 & 0xFF;
+    int blue = argb & 0xFF;
     int[] premultiplied = new int[blurred.length];
     for (int i = 0; i < blurred.length; i++) {
-      int a = Math.round(Math.clamp(blurred[i] * GAIN, 0f, 1f) * 255);
+      int coverage = Math.round(Math.clamp(blurred[i] * GAIN, 0f, 1f) * 255);
+      int a = (coverage * opacity + 127) / 255;
       premultiplied[i] =
           a << 24
               | (red * a + 127) / 255 << 16

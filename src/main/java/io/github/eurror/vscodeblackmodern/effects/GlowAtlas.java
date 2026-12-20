@@ -87,25 +87,19 @@ final class GlowAtlas {
   }
 
   synchronized GlowMask word(
-      CharSequence text, TextRuns.Run run, int from, int to, double scale, int radius) {
+      CharSequence text, TextRuns.Run run, int from, int to, double scale, int radius, int argb) {
     if (closed || !Double.isFinite(scale) || scale <= 0 || from >= to) return null;
     GlyphVector glyphs = run.glyphs();
     int count = to - from;
     int[] codes = glyphs.getGlyphCodes(from, count, null);
-    float[] points = glyphs.getGlyphPositions(from, count, null);
+    float[] points = run.positions();
+    int origin = 2 * from;
     int[] positions = new int[2 * count];
-    for (int i = 0; i < count; i++) {
-      positions[2 * i] = (int) Math.round((points[2 * i] - points[0]) * scale);
-      positions[2 * i + 1] = (int) Math.round((points[2 * i + 1] - points[1]) * scale);
+    for (int i = 0; i < positions.length; i += 2) {
+      positions[i] = (int) Math.round((points[origin + i] - points[origin]) * scale);
+      positions[i + 1] = (int) Math.round((points[origin + i + 1] - points[origin + 1]) * scale);
     }
-    Key key =
-        new Key(
-            run.font(),
-            codes,
-            positions,
-            run.color().getRGB() & 0xFFFFFF,
-            (int) Math.round(scale * 100),
-            radius);
+    Key key = new Key(run.font(), codes, positions, argb, (int) Math.round(scale * 100), radius);
     GlowMask mask = masks.get(key);
     if (mask != null) return mask == NO_MASK ? null : mask;
     if (pending.contains(key) || pending.size() >= MAX_PENDING) return PENDING;
@@ -177,7 +171,7 @@ final class GlowAtlas {
     GlowMask mask;
     try {
       Shape outline = outline(key, chars, scale);
-      mask = GlowMask.render(outline, scale, key.radius, key.rgb);
+      mask = GlowMask.render(outline, scale, key.radius, key.argb);
       if (mask == null) mask = NO_MASK;
     } catch (RuntimeException exception) {
       LOG.warn("Unable to render glow mask", exception);
@@ -228,22 +222,22 @@ final class GlowAtlas {
     private final Font font;
     private final int[] glyphs;
     private final int[] positions;
-    private final int rgb;
+    private final int argb;
     private final int scalePercent;
     private final int radius;
     private final int hash;
 
-    Key(Font font, int[] glyphs, int[] positions, int rgb, int scalePercent, int radius) {
+    Key(Font font, int[] glyphs, int[] positions, int argb, int scalePercent, int radius) {
       this.font = font;
       this.glyphs = glyphs;
       this.positions = positions;
-      this.rgb = rgb;
+      this.argb = argb;
       this.scalePercent = scalePercent;
       this.radius = radius;
       int h = font.hashCode();
       h = 31 * h + Arrays.hashCode(glyphs);
       h = 31 * h + Arrays.hashCode(positions);
-      h = 31 * h + rgb;
+      h = 31 * h + argb;
       h = 31 * h + scalePercent;
       this.hash = 31 * h + radius;
     }
@@ -252,7 +246,7 @@ final class GlowAtlas {
     public boolean equals(Object o) {
       return o instanceof Key key
           && hash == key.hash
-          && rgb == key.rgb
+          && argb == key.argb
           && scalePercent == key.scalePercent
           && radius == key.radius
           && Arrays.equals(glyphs, key.glyphs)

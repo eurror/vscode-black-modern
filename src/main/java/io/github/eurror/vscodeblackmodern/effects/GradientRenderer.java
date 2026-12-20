@@ -40,7 +40,7 @@ final class GradientRenderer implements CustomHighlighterRenderer {
   private static boolean outsideHorizontalClip(TextRuns.Run run, Rectangle clip) {
     GlyphVector glyphs = run.glyphs();
     double margin = run.font().getSize2D() * 2;
-    double end = run.x() + glyphs.getGlyphPosition(glyphs.getNumGlyphs()).getX();
+    double end = run.x() + run.advance();
     if (run.x() <= clip.getMaxX() + margin && end >= clip.x - margin) return false;
     Rectangle2D bounds = glyphs.getVisualBounds();
     return run.x() + bounds.getMaxX() < clip.x - 2
@@ -55,9 +55,8 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     return PaletteColors.rgba(Color.HSBtoRGB(hue, hsb[1], hsb[2]), color.getAlpha());
   }
 
-  private static int[] wordsOf(TextRuns.Frame frame, TextRuns.Run run) {
+  private static int wordsOf(TextRuns.Frame frame, TextRuns.Run run, int[] wordOfChar) {
     CharSequence text = frame.text();
-    int[] wordOfChar = new int[run.end() - run.start()];
     int word = -1;
     boolean inWord = false;
     boolean previousError = false;
@@ -73,7 +72,7 @@ final class GradientRenderer implements CustomHighlighterRenderer {
       previousError = isError;
       wordOfChar[offset - run.start()] = word;
     }
-    return wordOfChar;
+    return word + 1;
   }
 
   private static Color mix(List<Color> stops, float t, int alpha) {
@@ -120,13 +119,14 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     int ascent = editor.getAscent();
     int lineHeight = editor.getLineHeight();
     Graphics2D gg = (Graphics2D) g2.create();
+    WordBounds words = new WordBounds();
     int glyphCount = 0;
     try {
       for (TextRuns.Run run : frame.runs()) {
         double top = run.baseline() - ascent;
         if (!run.exact() || top > clip.getMaxY() || top + lineHeight < clip.y) continue;
         if (outsideHorizontalClip(run, clip)) continue;
-        glyphCount += paintRun(frame, run, profile, gg, clip);
+        glyphCount += paintRun(frame, run, profile, gg, clip, words);
       }
     } finally {
       gg.dispose();
@@ -135,29 +135,21 @@ final class GradientRenderer implements CustomHighlighterRenderer {
   }
 
   private int paintRun(
-      TextRuns.Frame frame, TextRuns.Run run, RenderProfile profile, Graphics2D g, Rectangle clip) {
+      TextRuns.Frame frame,
+      TextRuns.Run run,
+      RenderProfile profile,
+      Graphics2D g,
+      Rectangle clip,
+      WordBounds words) {
     SemanticPalette palette = profile.palette();
     TokenSemantic base = palette == null ? null : palette.semanticForColor(run.color());
     List<Color> stops = palette == null ? gradientStops(profile, run.color()) : null;
     if (palette == null && stops == null) return 0;
-    int[] wordOfChar = wordsOf(frame, run);
-    int wordCount = 0;
-    for (int word : wordOfChar) wordCount = Math.max(wordCount, word + 1);
-    if (wordCount == 0) return 0;
+    if (!words.prepare(frame, run)) return 0;
 
     GlyphVector glyphs = run.glyphs();
     int glyphCount = glyphs.getNumGlyphs();
-    float[] positions = glyphs.getGlyphPositions(0, glyphCount + 1, null);
-    double[] wordStart = new double[wordCount];
-    double[] wordEnd = new double[wordCount];
-    Arrays.fill(wordStart, Double.POSITIVE_INFINITY);
-    Arrays.fill(wordEnd, Double.NEGATIVE_INFINITY);
-    for (int i = 0; i < glyphCount; i++) {
-      int word = wordOfChar[glyphs.getGlyphCharIndex(i)];
-      if (word < 0) continue;
-      wordStart[word] = Math.min(wordStart[word], positions[2 * i]);
-      wordEnd[word] = Math.max(wordEnd[word], positions[2 * i + 2]);
-    }
+    float[] positions = run.positions();
 
     FontRenderContext frc = g.getFontRenderContext();
     boolean clipGlyphs = false;
@@ -174,16 +166,16 @@ final class GradientRenderer implements CustomHighlighterRenderer {
     }
     int painted = 0;
     for (int i = 0; i < glyphCount; i++) {
-      int word = wordOfChar[glyphs.getGlyphCharIndex(i)];
+      int word = words.index[glyphs.getGlyphCharIndex(i)];
       if (word < 0) continue;
-      double width = wordEnd[word] - wordStart[word];
+      double width = words.end[word] - words.start[word];
       if (width < 1) continue;
       if (clipGlyphs && glyphs.getGlyphTransform(i) == null) {
         Rectangle2D bounds = glyphs.getGlyphVisualBounds(i).getBounds2D();
         if (run.x() + bounds.getMaxX() < clip.x - margin
             || run.x() + bounds.getMinX() > clip.getMaxX() + margin) continue;
       }
-      float progress = (float) Math.clamp((positions[2 * i] - wordStart[word]) / width, 0, 1);
+      float progress = (float) Math.clamp((positions[2 * i] - words.start[word]) / width, 0, 1);
       List<Color> glyphStops =
           palette == null ? stops : palette.stopsFor(frame.semanticAt(run, i, base));
       if (glyphStops == null) continue;
@@ -210,4 +202,32 @@ final class GradientRenderer implements CustomHighlighterRenderer {
   }
 
   private record SingleGlyph(Font font, int code, FontRenderContext frc) {}
+
+  private static final class WordBounds {
+    private int[] index = new int[64];
+    private double[] start = new double[8];
+    private double[] end = new double[8];
+
+    boolean prepare(TextRuns.Frame frame, TextRuns.Run run) {
+      int length = run.end() - run.start();
+      if (index.length < length) index = new int[Math.max(length, index.length * 2)];
+      int count = wordsOf(frame, run, index);
+      if (count == 0) return false;
+      if (start.length < count) {
+        start = new double[Math.max(count, start.length * 2)];
+        end = new double[start.length];
+      }
+      Arrays.fill(start, 0, count, Double.POSITIVE_INFINITY);
+      Arrays.fill(end, 0, count, Double.NEGATIVE_INFINITY);
+      GlyphVector glyphs = run.glyphs();
+      float[] positions = run.positions();
+      for (int i = 0; i < glyphs.getNumGlyphs(); i++) {
+        int word = index[glyphs.getGlyphCharIndex(i)];
+        if (word < 0) continue;
+        start[word] = Math.min(start[word], positions[2 * i]);
+        end[word] = Math.max(end[word], positions[2 * i + 2]);
+      }
+      return true;
+    }
+  }
 }

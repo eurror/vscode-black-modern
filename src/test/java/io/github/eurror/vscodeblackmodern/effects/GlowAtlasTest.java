@@ -23,12 +23,18 @@ import java.util.concurrent.locks.LockSupport;
 import javax.swing.JComponent;
 
 public class GlowAtlasTest extends EditorPaintTestCase {
+  private static final int INK = 0xFFFFFFFF;
 
   private static GlowMask awaitMask(
       GlowAtlas atlas, TextRuns.Frame frame, TextRuns.Run run, int index, int radius) {
+    return awaitMask(atlas, frame, run, index, radius, INK);
+  }
+
+  private static GlowMask awaitMask(
+      GlowAtlas atlas, TextRuns.Frame frame, TextRuns.Run run, int index, int radius, int argb) {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
     GlowMask mask;
-    while ((mask = atlas.word(frame.text(), run, index, index + 1, 1, radius))
+    while ((mask = atlas.word(frame.text(), run, index, index + 1, 1, radius, argb))
         == GlowAtlas.PENDING) {
       assertTrue("glow mask timed out", System.nanoTime() < deadline);
       LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
@@ -175,6 +181,44 @@ public class GlowAtlasTest extends EditorPaintTestCase {
     }
   }
 
+  public void testAtlasPreservesTintAndOpacityForTheSameGlyph() {
+    TextRuns.Frame frame = visibleFrame(createColoredEditor("alpha"), false);
+    TextRuns.Run run = frame.runs().getFirst();
+    GlowAtlas atlas = new GlowAtlas();
+    try {
+      BufferedImage coverage = awaitMask(atlas, frame, run, 0, 12).image();
+      int width = coverage.getWidth();
+      int height = coverage.getHeight();
+      for (int tint : new int[] {0xB3FF2E97, 0x26FF2E97, 0x2600E5FF}) {
+        BufferedImage expected = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < height; y++) {
+          for (int x = 0; x < width; x++) {
+            int alpha = ((coverage.getRGB(x, y) >>> 24) * (tint >>> 24) + 127) / 255;
+            expected.setRGB(x, y, (alpha << 24) | (tint & 0xFFFFFF));
+          }
+        }
+        BufferedImage actual = awaitMask(atlas, frame, run, 0, 12, tint).image();
+        assertEquals(0, countDifferent(overBackground(expected), overBackground(actual)));
+      }
+    } finally {
+      atlas.close();
+    }
+  }
+
+  private static BufferedImage overBackground(BufferedImage mask) {
+    BufferedImage image =
+        new BufferedImage(mask.getWidth(), mask.getHeight(), BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    try {
+      g.setColor(new Color(0x0C0A1B));
+      g.fillRect(0, 0, image.getWidth(), image.getHeight());
+      g.drawImage(mask, 0, 0, null);
+      return image;
+    } finally {
+      g.dispose();
+    }
+  }
+
   public void testGlowMaskRequestsAreDeduplicatedAndClearedWithoutBlockingPaint() {
     EditorEx editor = createColoredEditor("alpha");
     BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
@@ -197,13 +241,13 @@ public class GlowAtlasTest extends EditorPaintTestCase {
       TextRuns.Frame frame =
           TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
       TextRuns.Run run = frame.runs().getFirst();
-      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6));
-      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6));
+      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6, INK));
+      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6, INK));
       assertEquals(1, executor.getQueue().size());
       atlas.clear();
       assertEquals(0, executor.getQueue().size());
       assertFalse(atlas.hasPending());
-      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6));
+      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6, INK));
       Rectangle[] repainted = new Rectangle[1];
       JComponent component =
           new JComponent() {
@@ -264,10 +308,10 @@ public class GlowAtlasTest extends EditorPaintTestCase {
       TextRuns.Frame frame =
           TextRuns.collect(editor, new Rectangle(0, 0, WIDTH, HEIGHT), g.getFontRenderContext());
       TextRuns.Run run = frame.runs().getFirst();
-      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6));
+      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6, INK));
       assertTrue(firstStarted.await(5, TimeUnit.SECONDS));
       atlas.clear();
-      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6));
+      assertSame(GlowAtlas.PENDING, atlas.word(frame.text(), run, 0, 1, 1, 6, INK));
       firstRelease.countDown();
       assertTrue(secondStarted.await(5, TimeUnit.SECONDS));
       assertEquals(0, atlas.size());

@@ -1,8 +1,16 @@
 package io.github.eurror.vscodeblackmodern.effects;
 
+import com.intellij.openapi.command.WriteCommandAction;
+import com.intellij.openapi.editor.EditorKind;
+import com.intellij.openapi.editor.colors.EditorColorsManager;
+import com.intellij.openapi.editor.colors.EditorColorsScheme;
 import com.intellij.openapi.editor.ex.EditorEx;
+import com.intellij.openapi.editor.markup.HighlighterLayer;
+import com.intellij.openapi.editor.markup.HighlighterTargetArea;
+import com.intellij.openapi.editor.markup.TextAttributes;
 import com.intellij.testFramework.PlatformTestUtil;
 import io.github.eurror.vscodeblackmodern.settings.EffectsSettings;
+import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.font.FontRenderContext;
@@ -55,6 +63,63 @@ public class EditorPaintPerformanceTest extends EditorPaintTestCase {
     }
     Arrays.sort(samples);
     return samples[samples.length / 2];
+  }
+
+  public void testNeonScrollingCostIsReported() {
+    StringBuilder text = new StringBuilder();
+    for (int line = 0; line < 2000; line++) {
+      text.append("public class Item").append(line % 320).append(" implements Listener\n");
+    }
+    EditorEx editor = createEditor(text.toString(), EditorKind.MAIN_EDITOR);
+    EditorColorsScheme scheme =
+        (EditorColorsScheme) EditorColorsManager.getInstance().getGlobalScheme().clone();
+    scheme.setName(EffectsSettings.NEON_OVERDRIVE_SCHEME);
+    editor.setColorsScheme(scheme);
+    editor.getComponent().setSize(WIDTH, HEIGHT);
+    editor.getComponent().doLayout();
+    editor.getContentComponent().setSize(WIDTH, 2000 * editor.getLineHeight());
+    TextAttributes attributes = new TextAttributes();
+    attributes.setForegroundColor(new Color(0xFF2E97));
+    editor
+        .getMarkupModel()
+        .addRangeHighlighter(
+            0,
+            text.length(),
+            HighlighterLayer.SYNTAX + 1,
+            attributes,
+            HighlighterTargetArea.EXACT_RANGE);
+    for (double scale : new double[] {1, 2}) {
+      long[] effects = scrollingPaintNanos(editor, scale, _ -> {});
+      System.out.printf(
+          "[CyberpunkEffects] neon scrolling @%.0fx p50/p95 us: %d/%d%n",
+          scale, effects[0] / 1000, effects[1] / 1000);
+    }
+  }
+
+  public void testEditAndSelectionCostIsReported() {
+    EditorEx editor = createColoredEditor("val alpha = computeValue(beta, gamma)\n".repeat(20_000));
+    int offset = editor.getDocument().getLineStartOffset(8) + 6;
+    int lineHeight = editor.getLineHeight();
+    Rectangle clip = new Rectangle(0, 7 * lineHeight, WIDTH, 3 * lineHeight);
+    for (double scale : new double[] {1, 2}) {
+      BufferedImage image = paintWith(editor, scale, values -> values.allSchemes = true);
+      long[] samples = new long[200];
+      WriteCommandAction.runWriteCommandAction(
+          getProject(),
+          () -> {
+            for (int i = -30; i < samples.length; i++) {
+              long start = System.nanoTime();
+              editor.getDocument().replaceString(offset, offset + 1, (i & 1) == 0 ? "x" : "p");
+              editor.getSelectionModel().setSelection(offset, offset + (i & 3));
+              paintInto(editor, image, scale, clip);
+              if (i >= 0) samples[i] = System.nanoTime() - start;
+            }
+          });
+      Arrays.sort(samples);
+      System.out.printf(
+          "[CyberpunkEffects] edit+selection 20k @%.0fx p50/p95 us: %d/%d%n",
+          scale, samples[100] / 1000, samples[189] / 1000);
+    }
   }
 
   public void testScrollingPaintCostIsReported() {
